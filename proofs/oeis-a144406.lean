@@ -1,214 +1,193 @@
 import OMAStatements.S_oeis_a144406
 
-/-!
-A composition admitted by the bound n+1 but excluded by n contains a unique
-part n+1 when its sum is n+1+j with j ≤ n. Replace that part by a marked 1.
-The resulting composition of j+1, with its marked index, recovers the original.
-
-Sources: https://oeis.org/A144406 and https://oeis.org/A045623
--/
-
-namespace A144406
-
 open OMA.S_oeis_a144406
-open scoped BigOperators
 
-private theorem mem_bounded {n k : ℕ} {l : List ℕ} :
-    l ∈ boundedComps n k ↔ l.sum = k ∧ ∀ a ∈ l, 1 ≤ a ∧ a ≤ n := by
-  induction k using Nat.strong_induction_on generalizing l with
-  | h k ih =>
+namespace OMA.A144406Proof
+
+lemma compStep (n k : ℕ) (l : List ℕ) :
+    l ∈ boundedComps n (k + 1) ↔ ∃ p ∈ Finset.Icc 1 (min n (k + 1)),
+      ∃ t ∈ boundedComps n (k + 1 - p), p :: t = l := by
+  rw [boundedComps, Finset.mem_biUnion]
+  apply exists_congr
+  intro p
+  constructor
+  · rintro ⟨hp, h⟩
+    exact ⟨hp, Finset.mem_image.mp (by simpa only [dif_pos (Finset.mem_Icc.mp hp).1] using h)⟩
+  · rintro ⟨hp, h⟩
+    exact ⟨hp, by simpa only [dif_pos (Finset.mem_Icc.mp hp).1] using Finset.mem_image.mpr h⟩
+
+lemma compMem (n k : ℕ) (l : List ℕ) :
+    l ∈ boundedComps n k ↔ l.sum = k ∧ ∀ x ∈ l, 1 ≤ x ∧ x ≤ n := by
+  induction l generalizing k with
+  | nil =>
+    cases k with
+    | zero => simp [boundedComps]
+    | succ k => simp [compStep]
+  | cons a l ih =>
     cases k with
     | zero =>
       rw [boundedComps]
-      constructor
-      · intro hl
-        obtain rfl := Finset.mem_singleton.mp hl
-        simp
-      · rintro ⟨hs, hp⟩
-        apply Finset.mem_singleton.mpr
-        cases l with
-        | nil => rfl
-        | cons a l =>
-          have ha := (hp a (by simp)).1
-          simp only [List.sum_cons] at hs
-          omega
+      simp only [Finset.mem_singleton, List.cons_ne_nil, false_iff, List.sum_cons,
+        List.forall_mem_cons]
+      omega
     | succ k =>
-      rw [boundedComps]
+      rw [compStep]
+      simp only [List.cons.injEq, Finset.mem_Icc, le_min_iff, List.sum_cons,
+        List.forall_mem_cons]
       constructor
-      · intro h
-        obtain ⟨p, hp, h⟩ := Finset.mem_biUnion.mp h
-        obtain ⟨hp₁, hpmin⟩ := Finset.mem_Icc.mp hp
-        obtain ⟨hp₂, hp₃⟩ := le_min_iff.mp hpmin
-        rw [dif_pos hp₁] at h
-        obtain ⟨l, hl, rfl⟩ := Finset.mem_image.mp h
-        have hlt : k + 1 - p < k + 1 := by omega
-        obtain ⟨hs, hr⟩ := (ih _ hlt).mp hl
-        refine ⟨by simp only [List.sum_cons]; omega, ?_⟩
-        intro a ha
-        rcases List.mem_cons.mp ha with rfl | ha
-        · exact ⟨hp₁, hp₂⟩
-        · exact hr a ha
-      · rintro ⟨hs, hparts⟩
-        cases l with
-        | nil => simp at hs
-        | cons p l =>
-          obtain ⟨hp₁, hp₂⟩ := hparts p (by simp)
-          simp only [List.sum_cons] at hs
-          have hp₃ : p ≤ k + 1 := by omega
-          have hlt : k + 1 - p < k + 1 := by omega
-          refine Finset.mem_biUnion.mpr ⟨p, Finset.mem_Icc.mpr ⟨hp₁, le_min hp₂ hp₃⟩, ?_⟩
-          rw [dif_pos hp₁]
-          refine Finset.mem_image.mpr ⟨l, (ih _ hlt).mpr ⟨by omega, ?_⟩, rfl⟩
-          exact fun a ha => hparts a (List.mem_cons_of_mem _ ha)
+      · rintro ⟨p, ⟨hp, hpn, hpk⟩, t, ht, rfl, rfl⟩
+        obtain ⟨hs, hb⟩ := (ih _).mp ht
+        exact ⟨by omega, ⟨hp, hpn⟩, hb⟩
+      · rintro ⟨hs, ⟨ha, han⟩, hb⟩
+        exact ⟨a, ⟨ha, han, by omega⟩, l, (ih _).mpr ⟨by omega, hb⟩, rfl, rfl⟩
 
-private theorem bounded_mono {a b k : ℕ} (h : a ≤ b) :
-    boundedComps a k ⊆ boundedComps b k := by
-  intro l hl
-  obtain ⟨hs, hp⟩ := mem_bounded.mp hl
-  exact mem_bounded.mpr ⟨hs, fun x hx => ⟨(hp x hx).1, (hp x hx).2.trans h⟩⟩
+-- A pair records the lists on either side of a chosen occurrence of 1.
+def splits : List ℕ → Finset (List ℕ × List ℕ)
+  | [] => ∅
+  | a :: l =>
+    let rest := (splits l).image fun p => (a :: p.1, p.2)
+    if a = 1 then insert ([], l) rest else rest
 
-private theorem rows_agree {n k : ℕ} (hk : k ≤ n) :
-    a144406Array (n + 1) k = a144406Array n k := by
-  unfold a144406Array
-  congr 1
-  apply Finset.Subset.antisymm ?_ (bounded_mono (Nat.le_succ n))
-  intro l hl
-  obtain ⟨hs, hp⟩ := mem_bounded.mp hl
-  refine mem_bounded.mpr ⟨hs, fun a ha => ⟨(hp a ha).1, ?_⟩⟩
-  exact (List.le_sum_of_mem ha).trans (hs ▸ hk)
+lemma memSplits (l u v : List ℕ) :
+    (u,v) ∈ splits l ↔ l = u ++ 1 :: v := by
+  induction l generalizing u with
+  | nil => cases u <;> simp [splits]
+  | cons a l ih =>
+    cases u with
+    | nil =>
+      by_cases h : a = 1
+      · simpa [splits, h] using (eq_comm (a := v) (b := l))
+      · simp [splits, h]
+    | cons b u =>
+      by_cases h : a = 1 <;>
+        simp [splits, h, ih, and_comm]
 
-private theorem replace_sum {l : List ℕ} {i a : ℕ} (hi : l[i]? = some a) (b : ℕ) :
-    (l.set i b).sum + a = l.sum + b := by
-  induction l generalizing i with
-  | nil => simp at hi
-  | cons x l ih =>
-    cases i with
-    | zero =>
-      have hx : x = a := by simpa using hi
-      simp only [List.set, List.sum_cons]
-      omega
-    | succ i =>
-      have hi' : l[i]? = some a := by simpa using hi
-      have hs := ih hi'
-      simp only [List.set, List.sum_cons]
-      omega
+lemma cardSplits (l : List ℕ) : (splits l).card = l.count 1 := by
+  induction l with
+  | nil => simp [splits]
+  | cons a l ih =>
+    have hinj : Function.Injective (fun p : List ℕ × List ℕ => (a :: p.1, p.2)) := by
+      rintro ⟨u,v⟩ ⟨w,z⟩ h
+      simpa using h
+    by_cases ha : a = 1
+    · have hnew : ([],l) ∉ (splits l).image (fun p => (a :: p.1,p.2)) := by simp
+      rw [splits, if_pos ha, Finset.card_insert_of_notMem hnew,
+        Finset.card_image_of_injective _ hinj, ih]
+      simp [ha]
+    · simp [splits, ha, Finset.card_image_of_injective _ hinj, ih]
 
-private theorem replace_revert {l : List ℕ} {i a : ℕ} (hi : l[i]? = some a) (b : ℕ) :
-    (l.set i b).set i a = l := by
-  obtain ⟨hi', ha⟩ := List.getElem?_eq_some_iff.mp hi
-  rw [List.set_set, ← ha, List.set_getElem_self]
+def marked (j : ℕ) : Finset (List ℕ × List ℕ) :=
+  (boundedComps (j + 1) (j + 1)).biUnion splits
 
-private theorem unique_large {l : List ℕ} {n j i k : ℕ} (hj : j ≤ n)
-    (hs : l.sum = n + 1 + j) (hi : l[i]? = some (n + 1)) (hk : l[k]? = some (n + 1)) :
-    i = k := by
-  by_contra h
-  have hl : (l.set i 0)[k]? = some (n + 1) := by simpa [List.getElem?_set_ne h] using hk
-  have hbig := List.le_sum_of_mem (List.mem_of_getElem? hl)
-  have hsum := replace_sum hi 0
+lemma cardMarked (j : ℕ) : (marked j).card = a045623 j := by
+  unfold marked a045623
+  rw [Finset.card_biUnion]
+  · simp only [cardSplits]
+  · intro a _ b _ hab
+    apply Finset.disjoint_left.mpr
+    rintro ⟨u,v⟩ ha hb
+    exact hab ((memSplits _ _ _).mp ha |>.trans ((memSplits _ _ _).mp hb).symm)
+
+lemma freeMem (k : ℕ) (l : List ℕ) :
+    l ∈ boundedComps k k ↔ l.sum = k ∧ ∀ x ∈ l, 1 ≤ x := by
+  rw [compMem]
+  constructor
+  · rintro ⟨hs, hb⟩
+    exact ⟨hs, fun x hx => (hb x hx).1⟩
+  · rintro ⟨hs, hb⟩
+    exact ⟨hs, fun x hx => ⟨hb x hx, hs ▸ List.le_sum_of_mem hx⟩⟩
+
+lemma memMarked (j : ℕ) (u v : List ℕ) :
+    (u,v) ∈ marked j ↔ u.sum + v.sum = j ∧ ∀ x ∈ u ++ v, 1 ≤ x := by
+  simp only [marked, Finset.mem_biUnion, memSplits, exists_eq_right,
+    freeMem, List.sum_append, List.sum_cons, List.forall_mem_append, List.forall_mem_cons,
+    le_refl, true_and]
+  apply and_congr_left
+  intro _
   omega
 
-private def marks (j : ℕ) : Finset (Σ l : List ℕ, Fin l.length) :=
-  (boundedComps (j + 1) (j + 1)).sigma fun l =>
-    Finset.univ.filter fun i : Fin l.length => l[i] = 1
+lemma monoComps (n k : ℕ) : boundedComps n k ⊆ boundedComps (n + 1) k := by
+  intro l hl
+  obtain ⟨hs,hb⟩ := (compMem _ _ _).mp hl
+  exact (compMem _ _ _).mpr ⟨hs, fun x hx => ⟨(hb x hx).1, Nat.le_succ_of_le (hb x hx).2⟩⟩
 
-private theorem mem_marks {j : ℕ} (p : Σ l : List ℕ, Fin l.length) :
-    p ∈ marks j ↔ p.1 ∈ boundedComps (j + 1) (j + 1) ∧ p.1[p.2.val]? = some 1 := by
-  rcases p with ⟨l, i⟩
-  simp [marks]
+def enlarge (n : ℕ) (p : List ℕ × List ℕ) : List ℕ :=
+  p.1 ++ (n + 1) :: p.2
 
-private theorem card_marks (j : ℕ) : (marks j).card = a045623 j := by
-  rw [marks, Finset.card_sigma, a045623]
-  refine Finset.sum_congr rfl ?_
-  intro l _
-  have h := Fin.card_filter_univ_eq_vector_get_eq_count 1 (⟨l, rfl⟩ : List.Vector ℕ l.length)
-  exact h
+-- The index of the enlarged part recovers the length of the left list.
+lemma enlargeInj (n j : ℕ) (hj : j ≤ n) :
+    Set.InjOn (enlarge n) (marked j) := by
+  rintro ⟨u,v⟩ huv ⟨w,z⟩ hwz he
+  have hfree (a b : List ℕ) (h : (a,b) ∈ marked j) : n + 1 ∉ a := by
+    intro hx
+    have hle := List.le_sum_of_mem hx
+    have hsum := ((memMarked j a b).mp h).1
+    omega
+  change u ++ (n + 1) :: v = w ++ (n + 1) :: z at he
+  have heq := congrArg (List.idxOf (n + 1)) he
+  simp only [List.idxOf_append_of_notMem (hfree _ _ huv),
+    List.idxOf_append_of_notMem (hfree _ _ hwz), List.idxOf_cons_self, Nat.add_zero] at heq
+  obtain ⟨rfl, ht⟩ := List.append_inj he heq
+  simpa using ht
 
-private def newComps (n j : ℕ) : Finset (List ℕ) :=
-  boundedComps (n + 1) (n + 1 + j) \ boundedComps n (n + 1 + j)
-
-private theorem marked_eq_new {n j : ℕ} (hj : j ≤ n) :
-    (marks j).card = (newComps n j).card := by
-  let f : (Σ l : List ℕ, Fin l.length) → List ℕ := fun p => p.1.set p.2.val (n + 1)
-  have hf : ∀ p ∈ marks j, f p ∈ newComps n j := by
-    rintro ⟨l, i⟩ hp
-    obtain ⟨hc, hi⟩ := (mem_marks _).mp hp
-    obtain ⟨hs, hparts⟩ := mem_bounded.mp hc
-    have hsum := replace_sum hi (n + 1)
-    change l.sum = j + 1 at hs
-    change (l.set i.val (n + 1)).sum + 1 = l.sum + (n + 1) at hsum
-    change l.set i.val (n + 1) ∈ newComps n j
-    refine Finset.mem_sdiff.mpr ⟨mem_bounded.mpr ⟨by omega, ?_⟩, ?_⟩
-    · intro a ha
-      rcases List.mem_or_eq_of_mem_set ha with ha | rfl
-      · exact ⟨(hparts a ha).1, (hparts a ha).2.trans (by omega)⟩
-      · omega
-    · intro ho
-      have hb := (mem_bounded.mp ho).2 _ (List.mem_set i.isLt (n + 1))
+-- Removing a part of size n + 1 leaves total j in the two remaining lists.
+lemma enlargeImage (n j : ℕ) (hj : j ≤ n) :
+    (marked j).image (enlarge n) =
+      boundedComps (n + 1) (n + 1 + j) \ boundedComps n (n + 1 + j) := by
+  ext l
+  rw [Finset.mem_image, Finset.mem_sdiff]
+  constructor
+  · rintro ⟨⟨u,v⟩, hp, rfl⟩
+    obtain ⟨hs,hpos⟩ := (memMarked j u v).mp hp
+    have hb (x : ℕ) (hx : x ∈ u ++ v) : 1 ≤ x ∧ x ≤ n + 1 := by
+      have hle := List.le_sum_of_mem hx
+      rw [List.sum_append, hs] at hle
+      exact ⟨hpos x hx, by omega⟩
+    simp only [enlarge, compMem, List.sum_append, List.sum_cons, List.forall_mem_append,
+      List.forall_mem_cons]
+    refine ⟨⟨by omega, fun x hx => hb x (List.mem_append_left _ hx),
+      ⟨by omega, by omega⟩, fun x hx => hb x (List.mem_append_right _ hx)⟩, ?_⟩
+    omega
+  · rintro ⟨hbig,hsmall⟩
+    obtain ⟨hs,hb⟩ := (compMem _ _ _).mp hbig
+    have hpart : n + 1 ∈ l := by
+      by_contra h
+      apply hsmall
+      refine (compMem _ _ _).mpr ⟨hs, fun x hx => ?_⟩
+      have hne : x ≠ n + 1 := fun e => h (e ▸ hx)
+      have hx' := hb x hx
+      exact ⟨hx'.1, by omega⟩
+    obtain ⟨u,v,rfl⟩ := List.append_of_mem hpart
+    refine ⟨(u,v), (memMarked _ _ _).mpr ⟨?_, ?_⟩, rfl⟩
+    · simp only [List.sum_append, List.sum_cons] at hs
       omega
-  refine Finset.card_bij (fun p _ => f p) hf ?_ ?_
-  · rintro ⟨l, i⟩ hi ⟨m, k⟩ hk e
-    have hi₁ := ((mem_marks _).mp hi).2
-    have hk₁ := ((mem_marks _).mp hk).2
-    have hs := (mem_bounded.mp (Finset.mem_sdiff.mp (hf _ hi)).1).1
-    change l.set i.val (n + 1) = m.set k.val (n + 1) at e
-    have hI : (l.set i.val (n + 1))[i.val]? = some (n + 1) :=
-      List.getElem?_set_self i.isLt
-    have hK : (m.set k.val (n + 1))[k.val]? = some (n + 1) :=
-      List.getElem?_set_self k.isLt
-    rw [← e] at hK
-    have hidx := unique_large hj hs hI hK
-    have hl : l = m := by
-      calc
-        l = (l.set i.val (n + 1)).set i.val 1 := (replace_revert hi₁ _).symm
-        _ = (m.set k.val (n + 1)).set k.val 1 := by rw [e, hidx]
-        _ = m := replace_revert hk₁ _
-    subst m
-    obtain rfl : i = k := Fin.ext hidx
-    rfl
-  · intro l hl
-    obtain ⟨hnew, hold⟩ := Finset.mem_sdiff.mp hl
-    obtain ⟨hs, hp⟩ := mem_bounded.mp hnew
-    have hlarge : n + 1 ∈ l := by
-      by_contra hn
-      apply hold
-      refine mem_bounded.mpr ⟨hs, fun a ha => ⟨(hp a ha).1, ?_⟩⟩
-      have hne : a ≠ n + 1 := fun h => hn (h ▸ ha)
-      have := (hp a ha).2
-      omega
-    let i := l.idxOf (n + 1)
-    have hi : i < l.length := List.idxOf_lt_length_iff.mpr hlarge
-    let m := l.set i 1
-    let k : Fin m.length := ⟨i, by simpa [m] using hi⟩
-    have hi' : l[i]? = some (n + 1) := List.getElem?_idxOf hlarge
-    have hs' : m.sum = j + 1 := by
-      have hm := replace_sum hi' 1
-      change m.sum + (n + 1) = l.sum + 1 at hm
-      omega
-    refine ⟨⟨m, k⟩, (mem_marks _).mpr ⟨mem_bounded.mpr ⟨hs', ?_⟩, ?_⟩, ?_⟩
-    · intro a ha
-      refine ⟨?_, (List.le_sum_of_mem ha).trans_eq hs'⟩
-      rcases List.mem_or_eq_of_mem_set ha with ha | rfl
-      · exact (hp a ha).1
-      · omega
-    · exact List.getElem?_set_self hi
-    · exact replace_revert hi' 1
+    · intro x hx
+      apply (hb x _).1
+      simpa using (List.mem_append.mp hx).imp_right (Or.inr : x ∈ v → x = n + 1 ∨ x ∈ v)
 
-private theorem stable_difference {j n : ℕ} (hj : j ≤ n) :
+lemma rowDiff (n j : ℕ) (hj : j ≤ n) :
     a144406Array (n + 1) (n + 1 + j) - a144406Array n (n + 1 + j) = a045623 j := by
   unfold a144406Array
-  rw [← Finset.card_sdiff_of_subset (bounded_mono (Nat.le_succ n))]
-  exact (marked_eq_new hj).symm.trans (card_marks j)
+  rw [← Finset.card_sdiff_of_subset (monoComps _ _), ← enlargeImage n j hj,
+    Finset.card_image_of_injOn (enlargeInj n j hj), cardMarked]
 
-end A144406
+end OMA.A144406Proof
 
-open OMA.S_oeis_a144406 in
+open OMA.A144406Proof
+
 theorem OMA.solution : type_of% @OMA.S_oeis_a144406.main := by
-  refine ⟨fun _ _ _ hk => A144406.rows_agree hk, fun _ _ _ hj => A144406.stable_difference hj, ?_⟩
-  intro j
-  have he : (fun n => ((a144406Array (n + 1) (n + 1 + j) : ℤ) -
-      (a144406Array n (n + 1 + j) : ℤ)).natAbs) =ᶠ[Filter.atTop] (fun _ => a045623 j) := by
-    filter_upwards [Filter.eventually_ge_atTop j] with n hn
-    have hle : a144406Array n (n + 1 + j) ≤ a144406Array (n + 1) (n + 1 + j) :=
-      Finset.card_le_card (A144406.bounded_mono (Nat.le_succ n))
-    rw [← Int.ofNat_sub hle, Int.natAbs_natCast, A144406.stable_difference hn]
-  exact (Filter.tendsto_congr' he).mpr tendsto_const_nhds
+  refine ⟨?_, fun j n _ hj => rowDiff n j hj, ?_⟩
+  · intro n k _ hk
+    unfold a144406Array
+    congr 1
+    apply Finset.Subset.antisymm _ (monoComps _ _)
+    intro l hl
+    obtain ⟨hs,hb⟩ := (compMem _ _ _).mp hl
+    exact (compMem _ _ _).mpr ⟨hs, fun x hx =>
+      ⟨(hb x hx).1, (List.le_sum_of_mem hx).trans (hs ▸ hk)⟩⟩
+  · intro j
+    apply tendsto_atTop_of_eventually_const (i₀ := j)
+    intro n hn
+    unfold a144406Array
+    rw [Int.natAbs_natCast_sub_natCast_of_ge (Finset.card_le_card (monoComps n (n + 1 + j)))]
+    exact rowDiff n j hn
