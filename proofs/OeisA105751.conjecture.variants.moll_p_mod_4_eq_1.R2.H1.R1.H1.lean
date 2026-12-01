@@ -1,0 +1,4 @@
+import OMAReductions.R_OeisA105751_conjecture_variants_moll_p_mod_4_eq_1_R2_H1_R1
+
+theorem OMA.solution : OMA.R_OeisA105751_conjecture_variants_moll_p_mod_4_eq_1_R2_H1_R1.H1 := by
+  exact OMA.R_OeisA105751_conjecture_variants_moll_p_mod_4_eq_1_R2_H1_R1.consecutive_minimum
