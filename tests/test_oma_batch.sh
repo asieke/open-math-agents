@@ -33,13 +33,13 @@ git config user.name t; git config user.email t@t
 mkdir -p "$T/bin"
 cat > "$T/bin/gh" <<'EOF'
 #!/usr/bin/env bash
+if [[ "$1 $2" == "api -X" && " $* " == *" state=all "* && -f ${CREATED_RECEIPT:-/nonexistent} ]]; then
+  jq -r "${!#}" "$CREATED_RECEIPT"; exit $?
+fi
 if [ "$1" = "api" ] && [ "$2" = "user" ]; then echo tester; exit 0; fi
 if [[ "$1 $2 $3 $4" == "api -X GET repos/lefttosolve2/open-math-agents/pulls" ]]; then
   echo "$*" >> "$GH_LIST_LOG"
   [[ ${LIST_FAIL:-} == 1 ]] && exit 1
-  if [[ " $* " == *" state=all "* && -f ${CREATED_RECEIPT:-/nonexistent} ]]; then
-    jq -r "${!#}" "$CREATED_RECEIPT"; exit $?
-  fi
   if [[ -s ${OPEN_PR_FILE:-/nonexistent} ]]; then jq -n --argjson n "$(cat "$OPEN_PR_FILE")" '[{number:$n}]' | jq -r "${!#}"
   else echo '[]' | jq -r "${!#}"; fi
   exit $?
