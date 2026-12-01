@@ -8,11 +8,8 @@ theorem OMA.solution : OMA.R_Erdos396_erdos_396_R25.H1 := by
     exact Nat.factorial_mul_descFactorial hm
   have hB : ∀ n : ℕ, n.centralBinom * n.factorial * n.factorial = (2 * n).factorial := by
     intro n
-    have h := Nat.add_choose_mul_factorial_mul_factorial n n
-    rw [Nat.centralBinom_eq_two_mul_choose]
-    have h2 : 2 * n = n + n := by ring
-    rw [h2]
-    exact h
+    simpa only [Nat.centralBinom_eq_two_mul_choose, two_mul] using
+      Nat.add_choose_mul_factorial_mul_factorial n n
   refine ⟨hA, hB, ?_⟩
   intro k n hkn
   have hm : k + 1 ≤ n := hkn
@@ -27,15 +24,11 @@ theorem OMA.solution : OMA.R_Erdos396_erdos_396_R25.H1 := by
     Nat.mul_pos (Nat.factorial_pos _) (pow_pos (Nat.factorial_pos _) 2)
   have e_left : ((n - (k + 1)).factorial * n.factorial ^ 2) * n.descFactorial (k + 1) =
       n.factorial ^ 3 := by
-    have h1 : ((n - (k + 1)).factorial * n.factorial ^ 2) * n.descFactorial (k + 1) =
-        ((n - (k + 1)).factorial * n.descFactorial (k + 1)) * n.factorial ^ 2 := by ring
-    rw [h1, hdesc]
+    rw [← hdesc]
     ring
   have e_right : ((n - (k + 1)).factorial * n.factorial ^ 2) * n.centralBinom =
       (2 * n).factorial * (n - (k + 1)).factorial := by
-    have h1 : ((n - (k + 1)).factorial * n.factorial ^ 2) * n.centralBinom =
-        (n - (k + 1)).factorial * (n.centralBinom * n.factorial * n.factorial) := by ring
-    rw [h1, hcent]
+    rw [← hcent]
     ring
   refine ⟨?_, ?_⟩
   · have hiff := (Nat.mul_dvd_mul_iff_left ht_pos (b := n.descFactorial (k + 1)) (c := n.centralBinom))
