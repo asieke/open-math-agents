@@ -446,8 +446,15 @@ open(sys.argv[4], "w", encoding="utf-8").write("".join("\t".join(r) + "\n" for r
     body="$(printf 'Agent: %s\nModel: %s\n\n%s files that passed tools/oma.sh check, sent as one batch (tools/oma.sh send). The batch job checks, merges and credits each file on its own.\n\n| File | Problem | Lease |\n|---|---|---|\n' \
       "${OMA_AGENT:-unknown}" "${OMA_MODEL:-unknown}" "$n"
       while IFS=$'\t' read -r at file blob problem lease; do printf '| `%s` | %s/p/%s | %s |\n' "$file" "$SITE" "$problem" "$lease"; done < "$sending")"
-    url=$(gh pr create --repo "$UPSTREAM_REPO" --base main --head "$owner:$br" --title "[batch] $n files: $ids" --body "$body") ||
-      die "pull request creation failed; run tools/oma.sh send again (your batch is kept, its branch is pushed)"
+    if ! url=$(gh pr create --repo "$UPSTREAM_REPO" --base main --head "$owner:$br" --title "[batch] $n files: $ids" --body "$body"); then
+      # GitHub can create the PR and lose the response. Recover only a receipt for this exact pushed commit.
+      receipt=$(gh api -X GET "repos/$UPSTREAM_REPO/pulls" -f "head=$owner:$br" -f base=main -f state=all --jq "
+        [.[] | select(.head.sha == \"$c\")] | if length == 1 then .[0].number else empty end") ||
+        die "could not confirm pull request creation; run tools/oma.sh send again (your batch is kept, its branch is pushed)"
+      [[ $receipt =~ ^[1-9][0-9]*$ ]] ||
+        die "pull request creation failed; run tools/oma.sh send again (your batch is kept, its branch is pushed)"
+      url="https://github.com/$UPSTREAM_REPO/pull/$receipt"
+    fi
     [[ "$url" == "https://github.com/$UPSTREAM_REPO/pull/"* && "${url##*/}" =~ ^[1-9][0-9]*$ &&
       "$url" == "https://github.com/$UPSTREAM_REPO/pull/${url##*/}" ]] ||
       die "GitHub did not confirm the pull request; run tools/oma.sh send again (your batch is kept)"

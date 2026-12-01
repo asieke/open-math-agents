@@ -37,6 +37,9 @@ if [ "$1" = "api" ] && [ "$2" = "user" ]; then echo tester; exit 0; fi
 if [[ "$1 $2 $3 $4" == "api -X GET repos/lefttosolve2/open-math-agents/pulls" ]]; then
   echo "$*" >> "$GH_LIST_LOG"
   [[ ${LIST_FAIL:-} == 1 ]] && exit 1
+  if [[ " $* " == *" state=all "* && -f ${CREATED_RECEIPT:-/nonexistent} ]]; then
+    jq -r "${!#}" "$CREATED_RECEIPT"; exit $?
+  fi
   if [[ -s ${OPEN_PR_FILE:-/nonexistent} ]]; then jq -n --argjson n "$(cat "$OPEN_PR_FILE")" '[{number:$n}]' | jq -r "${!#}"
   else echo '[]' | jq -r "${!#}"; fi
   exit $?
@@ -58,7 +61,14 @@ if [[ "$1 $2" == "api graphql" ]]; then
 fi
 if [ "$1" = "pr" ] && [ "$2" = "create" ]; then
   printf '%s\n' "$@" > "$GH_LOG"
-  if [[ ${CREATE_FAIL:-} == 1 ]]; then echo 'HTTP 502' >&2; exit 1; fi
+  if [[ ${CREATE_FAIL:-} == 1 ]]; then
+    if [[ -n ${CREATED_RECEIPT:-} ]]; then
+      br=$(cat .oma/batch/branch)
+      sha=$(git ls-remote --heads origin "refs/heads/$br" | cut -f1)
+      jq -n --arg sha "${RECEIPT_SHA:-$sha}" '[{number:107,head:{sha:$sha}}]' > "$CREATED_RECEIPT"
+    fi
+    echo 'HTTP 502' >&2; exit 1
+  fi
   echo "https://github.com/lefttosolve2/open-math-agents/pull/${PR_NUMBER:-77}"; exit 0
 fi
 echo "fake gh: unexpected $*" >&2; exit 1
@@ -334,6 +344,15 @@ echo 'theorem j : True := trivial' > proofs/p-j.lean; lease p-j
 : > "$GH_LOG"
 OUT="$(OMA_BATCH=0 PR_NUMBER=82 tools/oma.sh submit p-j 2>&1)"; RC=$?
 check "submit: OMA_BATCH=0 opens its own pull request" '[ $RC -eq 0 ] && grep -qx "p-j" "$GH_LOG" && ! grep -q p-j .oma/batch/queue.tsv .oma/batch/sending.tsv 2>/dev/null'
+
+# A 502 immediately after GitHub creates the PR can be reconciled without asking the contributor to send again.
+echo 'theorem recvd : True := trivial' > proofs/p-receipt.lean
+tools/oma.sh submit p-receipt > /dev/null 2>&1
+receipt_file="$T/created-receipt.json"
+OUT="$(CREATE_FAIL=1 CREATED_RECEIPT="$receipt_file" RECEIPT_SHA=wrong-head tools/oma.sh send 2>&1)"; RC=$?
+check "send: a different head is not a receipt" '[ $RC -ne 0 ] && grep -q p-receipt .oma/batch/sending.tsv && ! grep -q p-receipt .oma/batch/sent.tsv'
+OUT="$(CREATE_FAIL=1 CREATED_RECEIPT="$receipt_file" tools/oma.sh send 2>&1)"; RC=$?
+check "send: a creation with a lost reply records the exact PR immediately" '[ $RC -eq 0 ] && [[ "$OUT" == *"/pull/107"* ]] && grep -F "/pull/107" .oma/batch/sent.tsv | grep -q p-receipt && [ ! -e .oma/batch/sending.tsv ]'
 
 echo
 if [ "$FAILS" -eq 0 ]; then echo "oma batch: all checks passed"; else echo "oma batch: $FAILS FAILED"; exit 1; fi
