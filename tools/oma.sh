@@ -264,7 +264,9 @@ BATCH_SEND_LIMIT="${OMA_BATCH_SEND_LIMIT:-100}"   # files per pull request (the 
 BATCH_DIR="$STATE/batch"
 batch_lines() { cat "$BATCH_DIR/sending.tsv" "$BATCH_DIR/queue.tsv" 2>/dev/null || true; }
 batch_count() { batch_lines | cut -f2 | sort -u | grep -c . || true; }
-batch_has() { batch_lines | cut -f2 | grep -qxF -- "$1"; }
+# Read the whole stream: an early grep -q match can make its producer fail with SIGPIPE under pipefail.
+tsv_has_file() { awk -F'\t' -v f="$1" '$2 == f { found = 1 } END { exit !found }'; }
+batch_has() { batch_lines | tsv_has_file "$1"; }
 batch_has_blob() { batch_lines | awk -F'\t' -v f="$1" -v b="$2" '$2 == f && $3 == b { found = 1 } END { exit !found }'; }
 batch_sent_url() {  # the pull request that already carried this exact file (within $3 seconds, if given)
   awk -F'\t' -v f="$1" -v b="$2" -v since="$(( $(date +%s) - ${3:-999999999} ))" \
@@ -363,7 +365,7 @@ batch_send() (
     fi   # a different proof on main: sent as a shorter replacement (the batch job applies the shortest-proof rule)
     # Its statement or reduction went out in an earlier batch and is not on main yet: it waits for it (a proof sent
     # before its statement is merged is rejected), at most a day.
-    if pre=$(prereq_of "$file") && ! git cat-file -e "$base:$pre" 2>/dev/null && ! cut -f2 "$sending" | grep -qxF -- "$pre" &&
+    if pre=$(prereq_of "$file") && ! git cat-file -e "$base:$pre" 2>/dev/null && ! tsv_has_file "$pre" < "$sending" &&
         pre_at=$(batch_sent_at "$pre"); then
       if (( $(date +%s) - pre_at < 86400 )); then
         echo "oma: $file waits until $pre (sent $(( ($(date +%s) - pre_at) / 60 )) minutes ago) is on upstream main"
@@ -1046,7 +1048,7 @@ sys.exit(0 if d.get("verdict") == "accepted" and d.get("file") == sys.argv[2] el
         fi
         same "$file" "$blob" || { skip "$num" "$file changed in your checkout during its check (yours is kept)"; continue; }
         pre=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get("prerequisite", ""))' "$V" 2>/dev/null || true)
-      elif p=$(prereq_of "$file") && { [[ $p == reductions/* ]] || [ -e "$p" ] || cut -f2 "$RS/take" | grep -qxF -- "$p"; }; then
+      elif p=$(prereq_of "$file") && { [[ $p == reductions/* ]] || [ -e "$p" ] || tsv_has_file "$p" < "$RS/take"; }; then
         pre=$p   # unchecked: a reduction, or a statement we know of, must be on main or go with it (a catalogue statement has no file)
       fi
       if [[ -n $pre ]] && ! git cat-file -e "$MAIN:$pre" 2>/dev/null && ! grep -qxF -- "$pre" "$RS/accepted" &&
