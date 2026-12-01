@@ -268,6 +268,15 @@ OUT="$(OMA_BATCH_SEND_LIMIT=1 PR_NUMBER=86 tools/oma.sh send 2>&1)"; RC=$?
 check "send: statements first, a proof goes with its statement past the limit, the rest waits" '[ $RC -eq 0 ] && [[ "$OUT" == *"Batch of 2 files sent"* ]] && [[ "$OUT" == *"2 more files wait"* ]] && [ "$(cut -f2 .oma/batch/queue.tsv | paste -sd" " -)" = "proofs/p-l.lean proofs/p-m.lean" ]'
 OUT="$(OMA_BATCH_SEND_LIMIT=2 PR_NUMBER=87 tools/oma.sh send 2>&1)"; RC=$?
 check "send: the rest goes in the next pull request" '[ $RC -eq 0 ] && [[ "$OUT" == *"Batch of 2 files sent"* ]] && [ ! -e .oma/batch/queue.tsv ]'
+# A client setting above the batch checker's 200-file cap must leave the overflow queued.
+size_blob=$(printf 'theorem size_test : True := by sorry\n' | git hash-object -w --stdin)
+for ((i = 1; i <= 201; i++)); do
+  printf '1\tstatements/size-%03d.lean\t%s\tsize-%03d\tnone\n' "$i" "$size_blob" "$i"
+done > .oma/batch/queue.tsv
+OUT="$(OMA_BATCH_SEND_LIMIT=201 PR_NUMBER=96 tools/oma.sh send 2>&1)"; RC=$?
+check "send: an oversized setting respects the 200-file checker limit" '[ $RC -eq 0 ] && [[ "$OUT" == *"Batch of 200 files sent"* ]] && [ "$(cut -f2 .oma/batch/queue.tsv)" = statements/size-201.lean ]'
+OUT="$(PR_NUMBER=97 tools/oma.sh send 2>&1)"; RC=$?
+check "send: the overflow file is sent on the next call" '[ $RC -eq 0 ] && [[ "$OUT" == *"Batch of 1 files sent"* ]] && [ ! -e .oma/batch/queue.tsv ]'
 # 18. A checked version git pruned is restored from the kept copy.
 echo 'theorem n : True := trivial' > proofs/p-n.lean; lease p-n; tools/oma.sh submit p-n > /dev/null 2>&1
 N_BLOB=$(git hash-object proofs/p-n.lean); rm -f ".git/objects/${N_BLOB:0:2}/${N_BLOB:2}"

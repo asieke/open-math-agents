@@ -379,7 +379,8 @@ batch_send() (
   python3 -I -c 'import re, sys
 rows = [l.rstrip("\n").split("\t") for l in open(sys.argv[1], encoding="utf-8") if l.strip()]
 held = [l.rstrip("\n").split("\t") for l in open(sys.argv[5], encoding="utf-8") if l.strip()]
-limit = max(1, int(sys.argv[2]))
+checker_limit = 200
+limit = min(checker_limit, max(1, int(sys.argv[2])))
 def pre(p):
     kind, name = p.split("/", 1); i = name[:-5]
     if kind == "statements": return None
@@ -397,7 +398,7 @@ order = {"statements": 0, "reductions": 1, "proofs": 2}
 rows.sort(key=lambda r: (order.get(r[1].split("/", 1)[0], 3), len(r[1])))
 take = rows[:limit]; chosen = {r[1] for r in take}
 for r in rows[limit:]:   # a file whose prerequisite goes now goes with it (up to the batch job limit of 200)
-    if len(take) < 200 and pre(r[1]) in chosen: take.append(r); chosen.add(r[1])
+    if len(take) < checker_limit and pre(r[1]) in chosen: take.append(r); chosen.add(r[1])
 changed = True
 while changed:   # a file whose statement or reduction waits for a later batch waits with it
     changed = False
