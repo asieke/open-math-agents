@@ -25,8 +25,8 @@ abbrev candidates (L : List ℕ) : Set ℕ :=
   {k | 0 < k ∧ k ∉ L ∧
     rad (k * L.getLastD 1) = sInf {q : ℕ | IsPrimorial q ∧ q ∉ L}}
 
-lemma next_mem {L : List ℕ} (h : 0 < next L) : next L ∈ candidates L := by
-  exact Nat.sInf_mem (Nat.nonempty_of_pos_sInf (s := candidates L) h)
+lemma next_mem {L : List ℕ} (h : 0 < next L) : next L ∈ candidates L :=
+  Nat.sInf_mem (Nat.nonempty_of_pos_sInf (s := candidates L) h)
 
 lemma rad_power_mul {p e f : ℕ} (hp : p.Prime) (he : e ≠ 0) (hf : f ≠ 0) (x : ℕ) :
     rad (p ^ e * x) = rad (p ^ f * x) := by
@@ -53,17 +53,11 @@ theorem OMA.solution : OMA.R_oeis_a370740_R1.H4 := by
   have hn := next_mem (L := terms n) (hjf ▸ pow_pos hp.pos f)
   have hlater : next (terms n) ∉ terms m :=
     fun h => hn.2.1 (terms_mem_mono (by omega : m ≤ n) h)
-  have hearlier : next (terms m) ∈ terms n := by
-    apply terms_mem_mono (by omega : m + 1 ≤ n)
-    simp [terms]
-  have hne : next (terms m) ≠ next (terms n) :=
-    fun h => hn.2.1 (h ▸ hearlier)
+  have hearlier : next (terms m) ∈ terms n :=
+    terms_mem_mono (by omega : m + 1 ≤ n) (by simp [terms])
+  have hne : next (terms m) ≠ next (terms n) := fun h => hn.2.1 (h ▸ hearlier)
   apply lt_of_le_of_ne _ hne
   apply Nat.sInf_le (s := candidates (terms m))
   refine ⟨hn.1, hlater, ?_⟩
-  calc
-    rad (next (terms n) * (terms m).getLastD 1) =
-        rad (next (terms m) * (terms m).getLastD 1) := by
-          rw [hjf, hie]
-          exact rad_power_mul hp (by omega) (by omega) _
-    _ = _ := hm.2.2
+  rw [← hm.2.2, hjf, hie]
+  exact rad_power_mul hp (by omega) (by omega) _
