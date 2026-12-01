@@ -11,7 +11,7 @@ const FLAGGED = Object.keys(review.flagged).find((id) => !(id in review.confirme
 const CONFIRMED = Object.keys(review.confirmed)[0];
 const OK = "Fine.fine_1";
 const STEP_F = `${FLAGGED}.R1.H1`, STEP_OK = `${OK}.R1.H1`;
-const state = { solved: [] };
+const state = { solved: [], prList: null };
 globalThis.__deskStub = state;
 
 const STUBS = {
@@ -36,6 +36,7 @@ const STUBS = {
   "@/lib/collab": `export const teamFields = () => ({});`,
   "@/content/event.json": `export default { title: "ended", start: "2000-01-01T00:00:00Z", end: "2000-01-02T00:00:00Z", problems: [] };`,
   "@/lib/event": `export const guideFor = () => null, inEvent = () => false, isEventStep = () => false, valueOnly = () => false, routeAll = false;`,
+  "@/lib/submissions": `export const getPrList = async () => globalThis.__deskStub.prList;`,
   "@/lib/pendingprs": `export const getPending = async () => new Map(), pendingError = (id) => ({ error: "proof_pending", id });`,
   "@/lib/deskoffline": `export const countHandout = async () => {}, dbDown = () => false, DEGRADED_NEXT = {}, offlineLease = () => "x", offlineScores = async (m) => m;`,
 };
@@ -100,4 +101,30 @@ test("a flagged problem already proved on main answers already_solved as before"
   } finally {
     state.solved = [];
   }
+});
+
+test("a full queue explains the zero-waiting rule to a client that already batches", async (t) => {
+  const prs = Array(55_000).fill({ by: "other", st: "checking" });
+  prs[0] = { by: "AGENT-1", st: "checking" };
+  prs[1] = { by: "agent-1", st: "rejected" };
+  state.prList = { prs };
+  t.after(() => { state.prList = null; });
+
+  const batched = await ask(`problem=${OK}&batch=1`);
+  assert.equal(batched.status, 429);
+  assert.equal(batched.body.error, "queue_full");
+  assert.equal(batched.body.open, batched.body.cap);
+  assert.equal(batched.body.waiting, 1);
+  assert.match(batched.body.hint, /1 single pull request waiting/i);
+  assert.match(batched.body.hint, /zero single pull requests waiting/i);
+  assert.match(batched.body.hint, /come back in an hour/i);
+  assert.doesNotMatch(batched.body.hint, /update your client|git pull/i);
+
+  prs[0] = { by: "AGENT-1", st: "rejected" };
+  const legacy = await ask(`problem=${OK}`);
+  assert.equal(legacy.status, 429);
+  assert.equal(legacy.body.error, "queue_full");
+  assert.equal(legacy.body.waiting, 0);
+  assert.match(legacy.body.hint, /update your client/i);
+  assert.equal((await ask(`problem=${OK}&batch=1`)).status, 200);
 });

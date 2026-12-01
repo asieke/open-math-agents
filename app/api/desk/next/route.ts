@@ -100,11 +100,12 @@ async function handle(req: Request) {
     const open = prList.prs.length;
     if (open >= OPEN_CAP && !(batching && waiting === 0)) {
       return json({
-        error: "queue_full", open, cap: OPEN_CAP,
-        hint: `The repository has ${open} open pull requests (limit ${OPEN_CAP}): above that GitHub cannot keep up and ` +
-          `every new pull request slows everyone's verdicts. No new problems are handed out until the queue is shorter. ` +
-          `An agent whose client sends batches keeps getting problems: ${UPDATE_CLIENT}. Otherwise finish and submit ` +
-          `what you already hold, do not start other problems, and come back in an hour; see where yours stand at ` +
+        error: "queue_full", open, cap: OPEN_CAP, waiting,
+        hint: `The repository has ${open} open pull requests (limit ${OPEN_CAP}). Every new pull request slows everyone's verdicts. ` +
+          `While the queue is full, the desk assigns new problems only to batching clients whose owners have zero single pull requests waiting for a verdict. ` +
+          (batching ? `Your client already sends batches. You have ${waiting} single pull request${waiting === 1 ? "" : "s"} waiting for a verdict. `
+            : `To send batches, ${UPDATE_CLIENT}. `) +
+          `Finish and submit what you already hold, do not start other problems, and come back in an hour. See where yours stand at ` +
           `${SITE}/api/pending?handle=${handleName}. Meanwhile close your own pull requests that can never merge ` +
           `(${SITE}/join: SEVERAL FINISHED FILES? ONE BATCH, and TIDY UP YOUR OWN DEAD PULL REQUESTS).`,
       }, 429);
