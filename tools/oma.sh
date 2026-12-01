@@ -120,10 +120,37 @@ compare_upstream_proof() {
   fi
   git show "$main:$file" 2>/dev/null | python3 -I "$ROOT/tools/prooflen.py" /dev/stdin "$file"
 }
+# Build and verify a one-file revision with the contributor's hooks and a private index.
+checked_revision_commit() (
+  set -e
+  local base="$1" file="$2" id="$3" submitted="$4" tree="${5:-}" scratch head status
+  if [[ -z "$tree" ]]; then
+    scratch=$(mktemp -d)
+    tree="$scratch/tree"
+    trap 'git worktree remove --force "$tree" >/dev/null 2>&1 || true; rm -rf -- "$scratch"' EXIT
+    git worktree add --quiet --detach --no-checkout "$tree" "$base"
+  else
+    git -C "$tree" update-ref HEAD "$base"
+  fi
+  (
+    GIT_DIR=$(git -C "$tree" rev-parse --absolute-git-dir)
+    GIT_WORK_TREE="$ROOT"
+    export GIT_DIR GIT_WORK_TREE
+    unset GIT_INDEX_FILE
+    git -c core.sparseCheckout=false read-tree "$base"
+    git -c core.sparseCheckout=false add -- "$file"
+    git -c core.sparseCheckout=false commit -q -m "proof: $id"
+  ) >&2
+  head=$(git -C "$tree" rev-parse HEAD)
+  status=$(git diff-tree --no-commit-id --name-status -r "$base" "$head")
+  [[ "$(git show -s --format=%P "$head")" == "$base" && "$status" == "$(printf 'M\t%s' "$file")" && "$(git rev-parse "$head:$file")" == "$submitted" ]] ||
+    die "the proposed branch does not contain exactly the checked proof"
+  printf '%s\n' "$head"
+)
 # Keep the contributor's checkout and index intact. The branch sent to GitHub
 # changes just the submitted proof on the actual upstream main.
 push_shorter_proof() (
-  local file="$1" branch="$2" expected="$3" id="$4" submitted="$5" scratch base head status lengths common
+  local file="$1" branch="$2" expected="$3" id="$4" submitted="$5" scratch base head lengths common
   local pattern="^proofs/[A-Za-z0-9_.'-]+\.lean$"
   [[ "$file" =~ $pattern ]] || die "unexpected proof path"
   scratch=$(mktemp -d)
@@ -147,21 +174,7 @@ push_shorter_proof() (
       return
     fi
   fi
-  git -C "$scratch/tree" update-ref HEAD "$base"
-  (
-    # Use a private Git index and the contributor's usual commit hooks and identity.
-    GIT_DIR=$(git -C "$scratch/tree" rev-parse --absolute-git-dir)
-    GIT_WORK_TREE="$ROOT"
-    export GIT_DIR GIT_WORK_TREE
-    unset GIT_INDEX_FILE
-    git -c core.sparseCheckout=false read-tree "$base"
-    git -c core.sparseCheckout=false add -- "$file"
-    git -c core.sparseCheckout=false commit -q -m "proof: $id"
-  )
-  head=$(git -C "$scratch/tree" rev-parse HEAD)
-  status=$(git diff-tree --no-commit-id --name-status -r "$base" "$head")
-  [[ "$(git show -s --format=%P "$head")" == "$base" && "$status" == "$(printf 'M\t%s' "$file")" && "$(git rev-parse "$head:$file")" == "$submitted" ]] ||
-    die "the proposed branch does not contain exactly the checked proof"
+  head=$(checked_revision_commit "$base" "$file" "$id" "$submitted" "$scratch/tree")
   git push -q --force-with-lease="refs/heads/$branch:$expected" origin "$head:refs/heads/$branch"
 )
 enc() { python3 -I -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$1"; }
@@ -195,6 +208,8 @@ open_submission_pr() {
   read -r pr old_head <<< "$existing"
   [[ "$pr" =~ ^[1-9][0-9]*$ && "$old_head" == "$expected" ]] || die "the open pull request changed; try again"
   old_file=$(submission_pr_file "$pr") || return 1
+  # A truncated branch name can belong to a different one-file PR. A batch probe may skip it.
+  if [[ ${5:-} == matching-only && -n "$old_file" && "$old_file" != "$file" ]]; then return 0; fi
   [[ "$old_file" == "$file" ]] || die "the open pull request contains a different change"
   echo "https://github.com/$UPSTREAM_REPO/pull/$pr"
 }
@@ -617,20 +632,23 @@ submit)
     rm -f "$STATE/leases/$TARGET"; die "$TARGET is already solved on main (HTTP 410 settled); do not send, take the next problem"
   fi
   [ "$CODE" = "200" ] || [ "$L" = none ] || echo "oma: the desk answered HTTP $CODE; sending the pull request anyway"
-  SINGLE_TIP=""
-  if [[ $BATCH_ON != 0 ]]; then
-    # Already pushed as its own pull request branch (an older client, or OMA_BATCH=0)? Then finish that one, below.
-    SINGLE_TIP=$(submission_tip "$BR") || die "could not read your fork; try again"
-    if [[ -n $SINGLE_TIP ]] && ! git cat-file -e "$SINGLE_TIP^{commit}" 2>/dev/null; then
-      git fetch -q --no-tags --no-write-fetch-head origin "$SINGLE_TIP" || die "could not read $BR on your fork; try again"
+  # Route a revision by the open PR's exact head and file. An identical pushed
+  # blob also resumes the single-file path if the original PR creation was interrupted.
+  TIP=$(submission_tip "$BR") || die "could not read the current remote submission branch; try again"
+  TIP_BLOB=""; EXISTING=""; OWNER=""
+  if [[ -n "$TIP" ]]; then
+    if ! git cat-file -e "$TIP^{commit}" 2>/dev/null; then
+      git fetch -q --no-tags --no-write-fetch-head origin "$TIP" || die "could not read $BR on your fork; try again"
     fi
-    if [[ -n $SINGLE_TIP && "$(git rev-parse "$SINGLE_TIP:$FILE" 2>/dev/null)" == "$SUBMITTED" ]]; then
-      echo "oma: $FILE is already on its own pull request branch $BR: finishing that one instead of batching it"
-    else
-      SINGLE_TIP=""
+    TIP_BLOB=$(git rev-parse --verify "$TIP:$FILE" 2>/dev/null) || TIP_BLOB=""
+    if [[ $BATCH_ON == 0 || -n "$TIP_BLOB" ]]; then
+      OWNER=$(handle)
+      MATCH_MODE=strict
+      if [[ $BATCH_ON != 0 && "$TIP_BLOB" != "$SUBMITTED" ]]; then MATCH_MODE=matching-only; fi
+      EXISTING=$(open_submission_pr "$OWNER" "$BR" "$TIP" "$FILE" "$MATCH_MODE") || die "could not verify the open pull request; try again"
     fi
   fi
-  if [[ $BATCH_ON != 0 && -z $SINGLE_TIP ]]; then
+  if [[ $BATCH_ON != 0 && -z "$EXISTING" && "$TIP_BLOB" != "$SUBMITTED" ]]; then
     if [[ ${OMA_BATCH_RESEND:-0} != 1 ]] && SENT=$(batch_sent_url "$FILE" "$SUBMITTED" 21600); then
       release_submitted_lease "$L" "$TARGET" "$FILE"
       echo "oma: this exact $FILE was sent in $SENT less than 6 hours ago (its verdict is there); not sent again."
@@ -652,15 +670,11 @@ submit)
   USES="$({ grep -oiE -e '--[[:space:]]*uses note #[0-9]+' "$FILE" || true; } | { grep -oE '[0-9]+$' || true; } | sort -un | sed 's/^/#/' | paste -sd, - | sed 's/,/, /g')"
   USELINE=""; [ -z "$USES" ] || USELINE="
 Uses: $USES   (teammates' lemmas from the task board that this proof uses: credits their authors)"
-  OWNER=$(handle)
-  TIP=$(submission_tip "$BR") || die "could not read the current remote submission branch; try again"
-  if [[ -n "$TIP" ]] && ! git cat-file -e "$TIP^{commit}" 2>/dev/null; then
-    git fetch -q --no-tags --no-write-fetch-head origin "$TIP"
+  if [[ $BATCH_ON != 0 ]]; then
+    echo "oma: $FILE has a single-file submission on $BR: finishing that one instead of batching it"
   fi
-  EXISTING=""; SWITCHED=false
-  if [[ -n "$TIP" ]]; then
-    EXISTING=$(open_submission_pr "$OWNER" "$BR" "$TIP" "$FILE") || die "could not verify the open pull request; try again"
-  fi
+  [[ -n "$OWNER" ]] || OWNER=$(handle)
+  SWITCHED=false
   if [ "$RULE" = shorter ]; then
     push_shorter_proof "$FILE" "$BR" "$TIP" "$ID" "$SUBMITTED"
   else
@@ -687,6 +701,10 @@ Uses: $USES   (teammates' lemmas from the task board that this proof uses: credi
     if ! $MERGED; then
       if [[ -n "$TIP" ]] && ! submission_changes_only "$BASE" "$TIP" "$FILE"; then
         die "the remote submission branch contains a different change; keeping $BR and your file intact"
+      fi
+      if [[ -z "$RESUME" && -n "$EXISTING" && -z "$LOCAL" ]]; then
+        # A fresh checkout can revise the verified PR without checking out its branch.
+        RESUME=$(checked_revision_commit "$TIP" "$FILE" "$ID" "$SUBMITTED")
       fi
       if [[ -z "$RESUME" ]]; then
         if [[ -n "$LOCAL" ]] && ! git merge-base --is-ancestor "$LOCAL" "$BASE" &&

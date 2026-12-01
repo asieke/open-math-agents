@@ -37,9 +37,12 @@ if [ "$1" = "api" ] && [ "$2" = "user" ]; then echo tester; exit 0; fi
 if [[ "$1 $2 $3 $4" == "api -X GET repos/lefttosolve2/open-math-agents/pulls" ]]; then
   echo "$*" >> "$GH_LIST_LOG"
   [[ ${LIST_FAIL:-} == 1 ]] && exit 1
-  if [[ -s ${OPEN_PR_FILE:-/nonexistent} ]]; then jq -n --argjson n "$(cat "$OPEN_PR_FILE")" '[{number:$n}]' | jq -r "${!#}"
+  if [[ -s ${OPEN_PR_FILE:-/nonexistent} ]]; then jq -s --arg sha "${OPEN_PR_SHA:-}" 'map({number:.,head:{sha:$sha}})' "$OPEN_PR_FILE" | jq -r "${!#}"
   else echo '[]' | jq -r "${!#}"; fi
   exit $?
+fi
+if [[ "$1 $2" == "api repos/lefttosolve2/open-math-agents/pulls/85/files?per_page=2" ]]; then
+  jq -n --arg file "${OPEN_PR_PATH:-proofs/p-k.lean}" '[{filename:$file}]' | jq -r "${!#}"; exit $?
 fi
 if [[ " $* " == *" search/issues "* ]]; then
   echo "$*" >> "$GH_SEARCH_LOG"
@@ -258,7 +261,68 @@ OMA_BATCH=0 CREATE_FAIL=1 tools/oma.sh submit p-k > /dev/null 2>&1
 lease p-k; : > "$GH_LOG"
 OUT="$(PR_NUMBER=85 tools/oma.sh submit p-k 2>&1)"; RC=$?
 check "submit: a file on its own branch already is finished there" '[ $RC -eq 0 ] && [[ "$OUT" == *"finishing that one"* ]] && grep -qx "p-k" "$GH_LOG" && ! grep -q p-k .oma/batch/queue.tsv 2>/dev/null'
+# A checked edit must update the same open PR. An uncertain lookup must leave everything in place.
+K_BRANCH=refs/heads/oma/p-k
+K_TIP=$(git --git-dir="$T/origin.git" rev-parse "$K_BRANCH")
+echo 85 > "$OPEN_PR_FILE"; : > "$GH_LOG"
+echo 'theorem k : True := by trivial' > proofs/p-k.lean; lease p-k
+K_BLOB=$(git hash-object proofs/p-k.lean)
+OUT=$(OPEN_PR_SHA="$K_TIP" LIST_FAIL=1 tools/oma.sh submit p-k 2>&1); RC=$?
+check "submit: an inconclusive PR lookup neither queues nor updates the edit" \
+  '[[ $RC != 0 && -f .oma/leases/p-k && ! -e .oma/batch/queue.tsv && $(git --git-dir="$T/origin.git" rev-parse "$K_BRANCH") == "$K_TIP" ]]'
+echo 86 >> "$OPEN_PR_FILE"
+OUT=$(OPEN_PR_SHA="$K_TIP" tools/oma.sh submit p-k 2>&1); RC=$?
+check "submit: an ambiguous open-PR listing preserves the lease and stays out of the batch" \
+  '[[ $RC != 0 && -f .oma/leases/p-k && ! -e .oma/batch/queue.tsv && $(git --git-dir="$T/origin.git" rev-parse "$K_BRANCH") == "$K_TIP" ]]'
+echo 85 > "$OPEN_PR_FILE"
+OUT=$(OPEN_PR_SHA="$(git rev-parse "$K_TIP^")" tools/oma.sh submit p-k 2>&1); RC=$?
+check "submit: a stale PR head preserves the branch, candidate and lease" \
+  '[[ $RC != 0 && -f .oma/leases/p-k && ! -e .oma/batch/queue.tsv && $(git hash-object proofs/p-k.lean) == "$K_BLOB" && $(git --git-dir="$T/origin.git" rev-parse "$K_BRANCH") == "$K_TIP" ]]'
+OUT=$(OPEN_PR_SHA="$K_TIP" tools/oma.sh submit p-k 2>&1); RC=$?
+check "submit: reuses an open one-file PR for its revised proof in batch mode" \
+  '[[ $RC == 0 && "$OUT" == *"/pull/85"* && ! -s "$GH_LOG" && ! -e .oma/batch/queue.tsv && ! -f .oma/leases/p-k && $(git --git-dir="$T/origin.git" rev-parse "$K_BRANCH^") == "$K_TIP" && $(git --git-dir="$T/origin.git" rev-parse "$K_BRANCH:proofs/p-k.lean") == "$K_BLOB" ]]'
+K_TIP=$(git --git-dir="$T/origin.git" rev-parse "$K_BRANCH")
+OUT=$(OPEN_PR_SHA="$K_TIP" tools/oma.sh submit p-k 2>&1); RC=$?
+check "submit: retrying the revised blob preserves its open PR head" \
+  '[[ $RC == 0 && "$OUT" == *"/pull/85"* && ! -s "$GH_LOG" && ! -e .oma/batch/queue.tsv && $(git --git-dir="$T/origin.git" rev-parse "$K_BRANCH") == "$K_TIP" ]]'
+echo 'theorem k : True := by exact trivial' > proofs/p-k.lean
+OUT=$(OPEN_PR_SHA="$K_TIP" OPEN_PR_PATH=proofs/other.lean tools/oma.sh submit p-k 2>&1); RC=$?
+check "submit: another one-file PR on the same branch name is left intact" \
+  '[[ $RC == 0 && ! -s "$GH_LOG" && $(git --git-dir="$T/origin.git" rev-parse "$K_BRANCH") == "$K_TIP" ]] && grep -q proofs/p-k.lean .oma/batch/queue.tsv'
+rm -f "$OPEN_PR_FILE" .oma/batch/queue.tsv
+OUT=$(tools/oma.sh submit p-k 2>&1); RC=$?
+check "submit: a changed file with no open PR still waits in the batch" \
+  '[[ $RC == 0 && ! -s "$GH_LOG" ]] && grep -q proofs/p-k.lean .oma/batch/queue.tsv'
+rm -f .oma/batch/queue.tsv
+git restore -- proofs/p-k.lean
 git checkout -q main 2>/dev/null || true
+
+# A contributor with only main locally can update the verified PR without touching their checkout.
+git clone -q "$T/origin.git" "$T/fresh"
+cd "$T/fresh" || exit 1
+mkdir -p .oma/leases; lease p-k
+echo 85 > "$OPEN_PR_FILE"
+echo 'theorem k : True := by apply True.intro' > proofs/p-k.lean
+K_BLOB=$(git hash-object proofs/p-k.lean)
+echo 'staged' > draft; git add draft; echo 'working' > draft
+K_INDEX=$(git write-tree)
+K_RACER=$(git --git-dir="$T/origin.git" commit-tree "$K_TIP^{tree}" -p "$K_TIP" -m concurrent)
+cat > .git/hooks/pre-push <<'HOOK'
+#!/bin/sh
+git --git-dir="$RACE_REMOTE" update-ref "$RACE_BRANCH" "$RACE_TIP" "$RACE_EXPECTED"
+HOOK
+chmod +x .git/hooks/pre-push
+OUT=$(RACE_REMOTE="$T/origin.git" RACE_BRANCH="$K_BRANCH" RACE_TIP="$K_RACER" RACE_EXPECTED="$K_TIP" OPEN_PR_SHA="$K_TIP" tools/oma.sh submit p-k 2>&1); RC=$?
+check "submit: a concurrent push during a fresh-checkout revision retains the winner and the lease" \
+  '[[ $RC != 0 && -f .oma/leases/p-k && ! -e .oma/batch/queue.tsv && $(git --git-dir="$T/origin.git" rev-parse "$K_BRANCH") == "$K_RACER" ]]'
+rm .git/hooks/pre-push
+OUT=$(OPEN_PR_SHA="$K_RACER" tools/oma.sh submit p-k 2>&1); RC=$?
+check "submit: a fresh checkout appends exactly the checked edit to the current PR head" \
+  '[[ $RC == 0 && "$OUT" == *"/pull/85"* && ! -s "$GH_LOG" && ! -e .oma/batch/queue.tsv && ! -f .oma/leases/p-k && $(git --git-dir="$T/origin.git" rev-parse "$K_BRANCH^") == "$K_RACER" && $(git --git-dir="$T/origin.git" rev-parse "$K_BRANCH:proofs/p-k.lean") == "$K_BLOB" ]]'
+check "submit: the untracked proof, staged changes, working files and main checkout are preserved" \
+  '[[ $(git branch --show-current) == main && $(git write-tree) == "$K_INDEX" && $(cat draft) == working && $(git hash-object proofs/p-k.lean) == "$K_BLOB" ]] && ! git ls-files --error-unmatch proofs/p-k.lean >/dev/null 2>&1 && ! git show-ref --verify --quiet "$K_BRANCH"'
+rm -f "$OPEN_PR_FILE"
+cd "$T/repo" || exit 1
 # 17. At most OMA_BATCH_SEND_LIMIT files go in one pull request; a proof goes with its statement; the rest waits.
 for x in l m; do echo "theorem $x : True := trivial" > "proofs/p-$x.lean"; lease "p-$x"; tools/oma.sh submit "p-$x" > /dev/null 2>&1; done
 echo 'theorem s5 : True := by sorry' > statements/s5.lean; lease s5; tools/oma.sh submit s5 > /dev/null 2>&1
