@@ -18,3 +18,4 @@ theorem OMA.solution : type_of% @OMA.S_mo_61062.main := by
       exact card_algHom_le_finrank K L F
     obtain ⟨σ, hσ⟩ := (hinj.bijective_of_nat_card_le hc).2 φ₂
     exact ⟨σ, hσ⟩
+
