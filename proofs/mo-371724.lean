@@ -1,189 +1,120 @@
 import OMAStatements.S_mo_371724
 import Mathlib
 
-namespace OMA.S_mo_371724
+open OMA.S_mo_371724 Polynomial
 
-theorem trivExt_ext {K : Type u} [Field K] {B : Type u} [Ring B] [Algebra K B]
-    {u w : TrivExt K B} (h1 : u.fst = w.fst) (h2 : u.snd = w.snd) : u = w := by
-  cases u; cases w; cases h1; cases h2; rfl
+namespace OMA.P_mo_371724
 
-@[simp] theorem dualLeftAct_apply {K : Type u} [Field K] {B : Type u} [Ring B] [Algebra K B]
-    (a : B) (q : Module.Dual K B) (x : B) : dualLeftAct a q x = q (x * a) := rfl
+variable {K B : Type} [Field K] [Ring B] [Algebra K B]
 
-@[simp] theorem dualRightAct_apply {K : Type u} [Field K] {B : Type u} [Ring B] [Algebra K B]
-    (q : Module.Dual K B) (a : B) (x : B) : dualRightAct q a x = q (a * x) := rfl
+lemma tm_fst (x y : B × Module.Dual K B) : (trivialExtMul x y).1 = x.1 * y.1 := rfl
+lemma tm_snd (x y : B × Module.Dual K B) (b : B) :
+    (trivialExtMul x y).2 b = y.2 (b * x.1) + x.2 (y.1 * b) := rfl
 
-theorem part1 (K : Type u) [Field K] (B : Type u) [Ring B] [Algebra K B] :
-    (∀ u v w : TrivExt K B,
-        trivExtMul (trivExtMul u v) w = trivExtMul u (trivExtMul v w)) ∧
-      (∀ u : TrivExt K B, trivExtMul ⟨1, 0⟩ u = u ∧ trivExtMul u ⟨1, 0⟩ = u) ∧
-      (∀ q q' : Module.Dual K B, trivExtMul ⟨0, q⟩ ⟨0, q'⟩ = ⟨0, 0⟩) := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro u v w
-    refine trivExt_ext ?_ ?_
-    · simp [trivExtMul, mul_assoc]
-    · apply LinearMap.ext
-      intro x
-      simp only [trivExtMul, LinearMap.add_apply, dualLeftAct_apply, dualRightAct_apply,
-        mul_assoc]
+def trivRing : Ring (B × Module.Dual K B) :=
+  { (inferInstance : AddCommGroup (B × Module.Dual K B)) with
+    mul := trivialExtMul
+    one := (1, 0)
+    mul_assoc := fun x y z => by
+      show trivialExtMul (trivialExtMul x y) z = trivialExtMul x (trivialExtMul y z)
+      refine Prod.ext (by simp only [tm_fst, mul_assoc]) (LinearMap.ext fun b => ?_)
+      simp only [tm_snd, tm_fst, map_add, mul_assoc]
       abel
-  · intro u
-    constructor
-    · refine trivExt_ext ?_ ?_
-      · simp [trivExtMul]
-      · apply LinearMap.ext; intro x; simp [trivExtMul]
-    · refine trivExt_ext ?_ ?_
-      · simp [trivExtMul]
-      · apply LinearMap.ext; intro x; simp [trivExtMul]
-  · intro q q'
-    refine trivExt_ext ?_ ?_
-    · simp [trivExtMul]
-    · apply LinearMap.ext; intro x; simp [trivExtMul]
+    one_mul := fun x => by
+      show trivialExtMul (1, 0) x = x
+      refine Prod.ext (by simp only [tm_fst, one_mul]) (LinearMap.ext fun b => ?_)
+      simp [tm_snd]
+    mul_one := fun x => by
+      show trivialExtMul x (1, 0) = x
+      refine Prod.ext (by simp only [tm_fst, mul_one]) (LinearMap.ext fun b => ?_)
+      simp [tm_snd]
+    left_distrib := fun x y z => by
+      show trivialExtMul x (y + z) = trivialExtMul x y + trivialExtMul x z
+      refine Prod.ext (by simp only [tm_fst, Prod.fst_add, mul_add]) (LinearMap.ext fun b => ?_)
+      simp only [tm_snd, Prod.fst_add, Prod.snd_add, LinearMap.add_apply, add_mul, mul_add, map_add]
+      abel
+    right_distrib := fun x y z => by
+      show trivialExtMul (x + y) z = trivialExtMul x z + trivialExtMul y z
+      refine Prod.ext (by simp only [tm_fst, Prod.fst_add, add_mul]) (LinearMap.ext fun b => ?_)
+      simp only [tm_snd, Prod.fst_add, Prod.snd_add, LinearMap.add_apply, add_mul, mul_add, map_add]
+      abel
+    zero_mul := fun x => by
+      show trivialExtMul 0 x = 0
+      refine Prod.ext (by simp only [tm_fst, Prod.fst_zero, zero_mul]) (LinearMap.ext fun b => ?_)
+      simp [tm_snd]
+    mul_zero := fun x => by
+      show trivialExtMul x 0 = 0
+      refine Prod.ext (by simp only [tm_fst, Prod.fst_zero, mul_zero]) (LinearMap.ext fun b => ?_)
+      simp [tm_snd] }
 
-theorem part2 (K : Type u) [Field K] (B : Type u) [Ring B] [Algebra K B] :
-    (∀ u v : TrivExt K B,
-        trivExtTrace (trivExtMul u v) = trivExtTrace (trivExtMul v u)) ∧
-      (∀ u : TrivExt K B,
-        (∀ v : TrivExt K B, trivExtTrace (trivExtMul u v) = 0) → u = ⟨0, 0⟩) := by
-  refine ⟨?_, ?_⟩
-  · intro u v
-    simp [trivExtTrace, trivExtMul, add_comm]
-  · intro u h
-    have hq : u.snd = 0 := by
-      apply LinearMap.ext; intro x
-      have := h ⟨x, 0⟩
-      simpa [trivExtTrace, trivExtMul] using this
-    have ha : u.fst = 0 := by
-      rw [← Module.forall_dual_apply_eq_zero_iff K]
-      intro φ
-      have := h ⟨0, φ⟩
-      simpa [trivExtTrace, trivExtMul, hq] using this
-    exact trivExt_ext ha hq
+lemma finrank_te [Module.Finite K B] :
+    Module.finrank K (B × Module.Dual K B) = 2 * Module.finrank K B := by
+  rw [Module.finrank_prod, Subspace.dual_finrank_eq]; ring
 
-theorem part3 (K : Type u) [Field K] :
-    ∃ (f : DualNumbers K → TrivExt K K) (g : TrivExt K K → DualNumbers K),
-      IsDualNumTrivExtIso K f g := by
-  refine ⟨fun x => ⟨x.a0, x.a1 • LinearMap.id⟩, fun y => ⟨y.fst, y.snd 1⟩, ?_, ?_, ?_, ?_, ?_⟩
-  · intro x; cases x; simp
-  · intro y
-    refine trivExt_ext rfl ?_
-    apply LinearMap.ext; intro z
-    simp only [LinearMap.smul_apply, LinearMap.id_apply, smul_eq_mul]
-    have : y.snd z = y.snd (z • (1 : K)) := by simp
-    rw [this, map_smul, smul_eq_mul, mul_comm]
-  · intro x y
-    refine trivExt_ext rfl ?_
-    apply LinearMap.ext; intro z
-    simp [trivExtMul, dualNumMul]
+lemma finrank_q (n : ℕ) :
+    Module.finrank K (Polynomial K ⧸ Ideal.span ({(X : Polynomial K) ^ n} : Set (Polynomial K))) = n := by
+  have := (AdjoinRoot.powerBasis' (monic_X_pow n : (X ^ n : K[X]).Monic)).finrank
+  exact this.trans (natDegree_X_pow n)
+
+lemma dual_apply' (f : Module.Dual K K) (t : K) : f t = t * f 1 := by
+  conv_lhs => rw [← mul_one t, ← smul_eq_mul, map_smul, smul_eq_mul]
+
+noncomputable def L2 : (K × Module.Dual K K) →ₗ[K] (K[X] ⧸ Ideal.span ({(X : K[X]) ^ 2} : Set K[X])) where
+  toFun x := Ideal.Quotient.mk _ (C x.1 + C (x.2 1) * X)
+  map_add' x y := by
+    simp only [Prod.fst_add, Prod.snd_add, LinearMap.add_apply, C_add, map_add, add_mul]
     ring
-  · intro c x
-    refine trivExt_ext rfl ?_
-    simp [smul_smul]
-  · intro x y
-    refine trivExt_ext rfl ?_
-    simp [add_smul]
+  map_smul' c x := by
+    simp only [Prod.smul_fst, Prod.smul_snd, LinearMap.smul_apply, smul_eq_mul, C_mul, RingHom.id_apply]
+    change Ideal.Quotient.mkₐ K _ _ = c • Ideal.Quotient.mkₐ K _ _
+    rw [← map_smul, smul_eq_C_mul]
+    congr 1
+    ring
 
-theorem noEquiv (K : Type u) [Field K] (B : Type u) [Ring B] [Algebra K B]
-    (f : TruncPoly3 K → TrivExt K B) (g : TrivExt K B → TruncPoly3 K) :
-    ¬ IsTruncPoly3LinearEquiv f g := by
-  rintro ⟨hgf, hfg, hadd, hsmul⟩
-  let e : (Fin 3 → K) ≃ₗ[K] (B × Module.Dual K B) :=
-    { toFun := fun v => ((f ⟨v 0, v 1, v 2⟩).fst, (f ⟨v 0, v 1, v 2⟩).snd)
-      map_add' := by
-        intro v w
-        have := hadd ⟨v 0, v 1, v 2⟩ ⟨w 0, w 1, w 2⟩
-        simp only [Pi.add_apply]
-        rw [this]; rfl
-      map_smul' := by
-        intro c v
-        have := hsmul c ⟨v 0, v 1, v 2⟩
-        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
-        rw [this]; rfl
-      invFun := fun p => ![(g ⟨p.1, p.2⟩).a0, (g ⟨p.1, p.2⟩).a1, (g ⟨p.1, p.2⟩).a2]
-      left_inv := by
-        intro v
-        have h : g ⟨(f ⟨v 0, v 1, v 2⟩).fst, (f ⟨v 0, v 1, v 2⟩).snd⟩ = ⟨v 0, v 1, v 2⟩ := by
-          exact hgf ⟨v 0, v 1, v 2⟩
-        simp only [h]
-        ext i; fin_cases i <;> rfl
-      right_inv := by
-        intro p
-        have h : f ⟨(g ⟨p.1, p.2⟩).a0, (g ⟨p.1, p.2⟩).a1, (g ⟨p.1, p.2⟩).a2⟩ = ⟨p.1, p.2⟩ := by
-          exact hfg ⟨p.1, p.2⟩
-        simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
-          Matrix.head_cons, Matrix.tail_cons]
-        rw [h] }
-  have : FiniteDimensional K (B × Module.Dual K B) := LinearEquiv.finiteDimensional e
-  have : FiniteDimensional K B :=
-    Module.Finite.of_surjective (LinearMap.fst K B (Module.Dual K B))
-      (fun b => ⟨(b, 0), rfl⟩)
-  have h1 := e.finrank_eq
-  rw [Module.finrank_fin_fun, Module.finrank_prod, Subspace.dual_finrank_eq] at h1
-  omega
+lemma L2_apply (x : K × Module.Dual K K) : L2 x = Ideal.Quotient.mk _ (C x.1 + C (x.2 1) * X) := rfl
 
-theorem part5 (r : ℕ) (C : Fin r → Fin r → ℤ) (v : Fin r → ℤ) :
-    Even (∑ i : Fin r, ∑ j : Fin r, v i * (C i j + C j i) * v j) ∧
-      (∑ i : Fin r, ∑ j : Fin r, v i * (C i j + C j i) * v j) ≠ 3 := by
-  have key : (∑ i : Fin r, ∑ j : Fin r, v i * (C i j + C j i) * v j) =
-      (∑ i : Fin r, ∑ j : Fin r, v i * C i j * v j) +
-        (∑ i : Fin r, ∑ j : Fin r, v i * C i j * v j) := by
-    have e2 : (∑ i : Fin r, ∑ j : Fin r, v i * C j i * v j) =
-        (∑ i : Fin r, ∑ j : Fin r, v i * C i j * v j) := by
-      rw [Finset.sum_comm]
-      apply Finset.sum_congr rfl; intro i _
-      apply Finset.sum_congr rfl; intro j _
-      ring
-    have e1 : (∑ i : Fin r, ∑ j : Fin r, v i * (C i j + C j i) * v j) =
-        (∑ i : Fin r, ∑ j : Fin r, v i * C i j * v j) +
-          (∑ i : Fin r, ∑ j : Fin r, v i * C j i * v j) := by
-      rw [← Finset.sum_add_distrib]
-      apply Finset.sum_congr rfl; intro i _
-      rw [← Finset.sum_add_distrib]
-      apply Finset.sum_congr rfl; intro j _
-      ring
-    rw [e1, e2]
-  have hev : Even (∑ i : Fin r, ∑ j : Fin r, v i * (C i j + C j i) * v j) := ⟨_, key⟩
-  refine ⟨hev, ?_⟩
-  intro h3
-  rw [h3] at hev
-  obtain ⟨k, hk⟩ := hev
-  omega
+lemma L2_inj : Function.Injective (L2 (K := K)) := by
+  rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot']
+  intro x hx
+  rw [L2_apply, Ideal.Quotient.eq_zero_iff_mem, Ideal.mem_span_singleton] at hx
+  have hdeg : (C x.1 + C (x.2 1) * X).degree < ((X : K[X]) ^ 2).degree := by
+    rw [degree_X_pow]
+    have h1 : (C x.1 + C (x.2 1) * X).degree ≤ 1 :=
+      (degree_add_le _ _).trans (max_le (degree_C_le.trans zero_le_one) (degree_C_mul_X_le _))
+    exact h1.trans_lt (by norm_num)
+  have h0 := eq_zero_of_dvd_of_degree_lt hx hdeg
+  have ha : x.1 = 0 := by
+    have := congrArg (fun p => coeff p 0) h0
+    simpa using this
+  have hc : x.2 1 = 0 := by
+    have := congrArg (fun p => coeff p 1) h0
+    simpa using this
+  refine Prod.ext ha (LinearMap.ext fun t => ?_)
+  rw [dual_apply', hc, mul_zero]; rfl
 
-theorem main_aux :
-    (∀ (K : Type u) [Field K] (B : Type u) [Ring B] [Algebra K B],
-      (∀ u v w : TrivExt K B,
-        trivExtMul (trivExtMul u v) w = trivExtMul u (trivExtMul v w)) ∧
-      (∀ u : TrivExt K B, trivExtMul ⟨1, 0⟩ u = u ∧ trivExtMul u ⟨1, 0⟩ = u) ∧
-      (∀ q q' : Module.Dual K B, trivExtMul ⟨0, q⟩ ⟨0, q'⟩ = ⟨0, 0⟩)) ∧
-    (∀ (K : Type u) [Field K] (B : Type u) [Ring B] [Algebra K B],
-      (∀ u v : TrivExt K B,
-        trivExtTrace (trivExtMul u v) = trivExtTrace (trivExtMul v u)) ∧
-      (∀ u : TrivExt K B,
-        (∀ v : TrivExt K B, trivExtTrace (trivExtMul u v) = 0) → u = ⟨0, 0⟩)) ∧
-    (∀ (K : Type u) [Field K],
-      ∃ (f : DualNumbers K → TrivExt K K) (g : TrivExt K K → DualNumbers K),
-        IsDualNumTrivExtIso K f g) ∧
-    (∀ (K : Type u) [Field K],
-      (∀ u v : TruncPoly3 K, (truncPoly3Mul u v).a2 = (truncPoly3Mul v u).a2) ∧
-      (∀ u : TruncPoly3 K, (∀ v : TruncPoly3 K, (truncPoly3Mul u v).a2 = 0) → u = ⟨0, 0, 0⟩) ∧
-      (∀ (B : Type u) [Ring B] [Algebra K B]
-        (f : TruncPoly3 K → TrivExt K B) (g : TrivExt K B → TruncPoly3 K),
-        ¬ IsTruncPoly3LinearEquiv f g)) ∧
-    (∀ (r : ℕ) (C : Fin r → Fin r → ℤ) (v : Fin r → ℤ),
-      Even (∑ i : Fin r, ∑ j : Fin r, v i * (C i j + C j i) * v j) ∧
-      (∑ i : Fin r, ∑ j : Fin r, v i * (C i j + C j i) * v j) ≠ 3) := by
-  refine ⟨part1, part2, part3, ?_, part5⟩
-  intro K _
-  refine ⟨?_, ?_, fun B _ _ f g => noEquiv K B f g⟩
-  · intro u v; simp [truncPoly3Mul]; ring
-  · intro u h
-    have h0 := h ⟨0, 0, 1⟩
-    have h1 := h ⟨0, 1, 0⟩
-    have h2 := h ⟨1, 0, 0⟩
-    simp [truncPoly3Mul] at h0 h1 h2
-    cases u; simp_all
+end OMA.P_mo_371724
 
-end OMA.S_mo_371724
-
+open OMA.P_mo_371724 in
 theorem OMA.solution : type_of% @OMA.S_mo_371724.main := by
-  exact OMA.S_mo_371724.main_aux
+  intro K _
+  refine ⟨fun B _ _ _ => ⟨finrank_te, trivRing, rfl, rfl, fun x y => rfl⟩, ?_, fun B _ _ _ => ⟨fun e => ?_⟩⟩
+  · have hfr : Module.finrank K (K × Module.Dual K K) =
+        Module.finrank K (K[X] ⧸ Ideal.span ({(X : K[X]) ^ 2} : Set K[X])) := by
+      rw [finrank_te, finrank_q, Module.finrank_self]
+    haveI : Module.Finite K (K[X] ⧸ Ideal.span ({(X : K[X]) ^ 2} : Set K[X])) :=
+      (AdjoinRoot.powerBasis' (monic_X_pow 2 : (X ^ 2 : K[X]).Monic)).finite
+    have hsurj := (LinearMap.injective_iff_surjective_of_finrank_eq_finrank hfr).1 L2_inj
+    have hbij : Function.Bijective (L2 (K := K)) := ⟨L2_inj, hsurj⟩
+    refine ⟨LinearEquiv.ofBijective L2 hbij, ?_, fun x y => ?_⟩
+    · show L2 ((1 : K), (0 : Module.Dual K K)) = 1
+      rw [L2_apply]; simp
+    · show L2 (trivialExtMul x y) = L2 x * L2 y
+      simp only [L2_apply, ← map_mul]
+      rw [Ideal.Quotient.eq, Ideal.mem_span_singleton]
+      refine ⟨-C (x.2 1 * y.2 1), ?_⟩
+      rw [tm_fst, tm_snd, one_mul, mul_one, dual_apply' y.2 x.1, dual_apply' x.2 y.1]
+      simp only [C_add, C_mul]
+      ring
+  · have h1 := e.finrank_eq
+    rw [finrank_te, finrank_q] at h1
+    omega
