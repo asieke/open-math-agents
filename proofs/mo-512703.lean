@@ -1,54 +1,7 @@
-import Mathlib
+import OMAStatements.S_mo_512703
 
-namespace OMA.S_mo_512703
-
-def doubleCosetSetoid {G : Type} [Group G] (A B : Subgroup G) : Setoid G where
-  r g₁ g₂ := ∃ a ∈ A, ∃ b ∈ B, g₁ = a * g₂ * b
-  iseqv :=
-    ⟨fun g => ⟨1, A.one_mem, 1, B.one_mem, by simp⟩,
-     fun ⟨a, ha, b, hb, h⟩ =>
-       ⟨a⁻¹, A.inv_mem ha, b⁻¹, B.inv_mem hb, by
-         rw [h]
-         group⟩,
-     fun ⟨a₁, ha₁, b₁, hb₁, h₁⟩ ⟨a₂, ha₂, b₂, hb₂, h₂⟩ =>
-       ⟨a₁ * a₂, A.mul_mem ha₁ ha₂, b₂ * b₁, B.mul_mem hb₂ hb₁, by
-         rw [h₁, h₂]
-         group⟩⟩
-
-abbrev DoubleCoset {G : Type} [Group G] (A B : Subgroup G) : Type :=
-  Quotient (doubleCosetSetoid A B)
-
-def swapDoubleCoset {G : Type} [Group G] (A B : Subgroup G) :
-    DoubleCoset (A.prod A) (B.prod B) → DoubleCoset (A.prod A) (B.prod B) :=
-  Quotient.map Prod.swap (by
-    rintro ⟨g₁, g₂⟩ ⟨h₁, h₂⟩ ⟨⟨a₁, a₂⟩, ⟨ha₁, ha₂⟩, ⟨b₁, b₂⟩, ⟨hb₁, hb₂⟩, h⟩
-    cases h
-    exact ⟨⟨a₂, a₁⟩, ⟨ha₂, ha₁⟩, ⟨b₂, b₁⟩, ⟨hb₂, hb₁⟩, rfl⟩)
-
-def swapOrbitSetoid {G : Type} [Group G] (A B : Subgroup G) :
-    Setoid (DoubleCoset (A.prod A) (B.prod B)) where
-  r x y := x = y ∨ x = swapDoubleCoset A B y
-  iseqv :=
-    ⟨fun _ => Or.inl rfl,
-     fun {x y} h => by
-       rcases h with rfl | rfl
-       · exact Or.inl rfl
-       · right
-         refine Quotient.inductionOn y fun p => ?_
-         cases p
-         rfl,
-     fun {x y z} h₁ h₂ => by
-       rcases h₁ with rfl | rfl
-       · exact h₂
-       · rcases h₂ with rfl | rfl
-         · exact Or.inr rfl
-         · left
-           refine Quotient.inductionOn z fun p => ?_
-           cases p
-           rfl⟩
-
-abbrev SwapOrbit {G : Type} [Group G] (A B : Subgroup G) : Type :=
-  Quotient (swapOrbitSetoid A B)
+namespace OMA.S_mo_512703.Aux
+open OMA.S_mo_512703
 
 theorem phi_wd {G : Type} [Group G] (A B : Subgroup G) :
     ∀ g h : G × G, (doubleCosetSetoid (A.prod A) (B.prod B)) g h →
@@ -116,11 +69,10 @@ theorem psi_bij {G : Type} [Group G] (A B : Subgroup G) : Function.Bijective (ps
     change s((phi A B x).1, (phi A B x).2) = s(a, b)
     rw [hx]
 
-theorem main :
-    ∀ (G : Type) [Group G] (A B : Subgroup G),
-      Nat.card (DoubleCoset A B) = 2 →
-      Nat.card (DoubleCoset (A.prod A) (B.prod B)) = 4 ∧
-      Nat.card (SwapOrbit A B) = 3 := by
+end OMA.S_mo_512703.Aux
+
+open OMA.S_mo_512703 OMA.S_mo_512703.Aux in
+theorem OMA.solution : type_of% @OMA.S_mo_512703.main := by
   intro G _ A B h2
   have hfin : Finite (DoubleCoset A B) := Nat.finite_of_card_ne_zero (by omega)
   let _ := Fintype.ofFinite (DoubleCoset A B)
@@ -130,5 +82,3 @@ theorem main :
   · rw [Nat.card_congr (Equiv.ofBijective _ (psi_bij A B)), Nat.card_eq_fintype_card,
       Sym2.card, hc]
     rfl
-
-end OMA.S_mo_512703
