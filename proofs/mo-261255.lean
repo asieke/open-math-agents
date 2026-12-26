@@ -1,232 +1,200 @@
 import OMAStatements.S_mo_261255
+import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 
-/-!
-A uniform exponential gap for Will Sawin's subset-sum question.
+open OMA.S_mo_261255
+open intervalIntegral
 
-Put z = cos θ. The normalized factor has square 1 + z. Its fourth power
-is dominated, with a strict saving, by the product of
-  1 + z,  (1 + z/2)²,  1 - cos(2θ)/20.
-After multiplication over the frequencies we use arithmetic–geometric
-mean. Each auxiliary product has integral at most that of the original
-normalized square, by termwise domination of the Fourier coefficients.
-There is no dissociation hypothesis and no restriction on the frequency size.
--/
+private noncomputable def wave (n : ℤ) (t : ℝ) : ℝ :=
+  Real.cos ((n : ℝ) * (2 * Real.pi) * t)
 
-open OMA.S_mo_261255 Real MeasureTheory
-
-namespace SubsetSumGap
-
-noncomputable def wave (d m : ℤ) (x : ℝ) :=
-  Real.cos (((d * m : ℤ) : ℝ) * (2 * Real.pi) * x)
-
-noncomputable def R (S : Finset ℕ) (t : ℝ) (d : ℤ) (x : ℝ) :=
-  ∏ n ∈ S, (1 + t * wave d n x)
-
-noncomputable def coeff (S : Finset ℕ) (t : ℝ) (d m : ℤ) :=
-  ∫ x in (0 : ℝ)..1, R S t d x * wave d m x
-
-lemma contR (S : Finset ℕ) (t : ℝ) (d : ℤ) : Continuous (R S t d) := by
-  unfold R wave
+private theorem wave_cont (n : ℤ) : Continuous (wave n) := by
+  unfold wave
   fun_prop
 
-lemma intTerm (S : Finset ℕ) (t : ℝ) (d m : ℤ) :
-    IntervalIntegrable (fun x => R S t d x * wave d m x) volume 0 1 := by
-  apply Continuous.intervalIntegrable
-  exact (contR S t d).mul (by unfold wave; fun_prop)
+private theorem wave_int {n : ℤ} (hn : n ≠ 0) :
+    (∫ t in (0 : ℝ)..1, wave n t) = 0 := by
+  have h : (n : ℝ) * (2 * Real.pi) ≠ 0 :=
+    mul_ne_zero (Int.cast_ne_zero.mpr hn) (by positivity)
+  unfold wave
+  rw [integral_comp_mul_left Real.cos h, integral_cos]
+  have hz : Real.sin ((n : ℝ) * (2 * Real.pi)) = 0 := by
+    convert Real.sin_int_mul_pi (2 * n) using 2 <;> push_cast <;> ring
+  simp [hz]
 
-lemma base (t : ℝ) (d m : ℤ) (hd : d ≠ 0) :
-    coeff ∅ t d m = if m = 0 then 1 else 0 := by
-  by_cases hm : m = 0
-  · simp [coeff, R, wave, hm]
-  have hc : ((d * m : ℤ) : ℝ) * (2 * π) ≠ 0 := by
-    exact mul_ne_zero (by exact_mod_cast mul_ne_zero hd hm) (by positivity)
-  simp only [coeff, R, Finset.prod_empty, one_mul, wave, if_neg hm]
-  rw [intervalIntegral.integral_comp_mul_left Real.cos hc, integral_cos, mul_one,
-    mul_zero, show ((d * m : ℤ) : ℝ) * (2 * π) = ((d * m * 2 : ℤ) : ℝ) * π by
-      push_cast; ring, Real.sin_int_mul_pi, Real.sin_zero, sub_self, smul_zero]
-
-lemma step (n : ℕ) (S : Finset ℕ) (hn : n ∉ S) (t : ℝ) (d m : ℤ) :
-    coeff (insert n S) t d m = coeff S t d m +
-      t / 2 * (coeff S t d (m + n) + coeff S t d (m - n)) := by
-  have he (x : ℝ) : R (insert n S) t d x * wave d m x =
-      R S t d x * wave d m x + t / 2 *
-        (R S t d x * wave d (m + n) x + R S t d x * wave d (m - n) x) := by
-    have hw : wave d (m + n) x + wave d (m - n) x = 2 * wave d m x * wave d n x := by
-      unfold wave
-      rw [Real.cos_add_cos]
-      push_cast
-      congr 3 <;> ring
-    rw [show R (insert n S) t d x = (1 + t * wave d n x) * R S t d x by
-          simp only [R, Finset.prod_insert hn], ← mul_add, hw]
-    ring
-  unfold coeff
-  simp_rw [he]
-  have h := (intTerm S t d (m + n)).add (intTerm S t d (m - n))
-  rw [intervalIntegral.integral_add (intTerm S t d m) (h.const_mul _),
-    intervalIntegral.integral_const_mul, intervalIntegral.integral_add
-      (intTerm S t d (m + n)) (intTerm S t d (m - n))]
-
-lemma dominated (S : Finset ℕ) (t : ℝ) (ht : |t| ≤ 1) (d : ℤ) (hd : d ≠ 0) (m : ℤ) :
-    |coeff S t d m| ≤ coeff S 1 1 m := by
-  induction S using Finset.induction_on generalizing m with
-  | empty =>
-    rw [base _ _ _ hd, base _ _ _ one_ne_zero]
-    split <;> simp
-  | @insert n S hn ih =>
-    rw [step n S hn, step n S hn]
-    refine (abs_add_le _ _).trans (add_le_add (ih m) ?_)
-    rw [abs_mul, abs_div, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-    exact mul_le_mul (by gcongr) ((abs_add_le _ _).trans
-      (add_le_add (ih _) (ih _))) (abs_nonneg _) (by norm_num)
-
-lemma intR (S : Finset ℕ) (t : ℝ) (ht : |t| ≤ 1) (d : ℤ) (hd : d ≠ 0) :
-    (∫ x in (0 : ℝ)..1, R S t d x) ≤ ∫ x in (0 : ℝ)..1, R S 1 1 x := by
-  simpa [coeff, wave] using (le_abs_self _).trans (dominated S t ht d hd 0)
-
-
-lemma Rnonneg (S : Finset ℕ) (t : ℝ) (ht : |t| ≤ 1) (d : ℤ) (x : ℝ) :
-    0 ≤ R S t d x := by
-  apply Finset.prod_nonneg
-  intro n _
-  have h : |t * wave d n x| ≤ 1 := by
-    rw [abs_mul]
-    exact mul_le_one₀ ht (abs_nonneg _) (Real.abs_cos_le_one _)
-  linarith [(abs_le.mp h).1]
-
-lemma mag_sq (S : Finset ℕ) (x : ℝ) :
-    magnitude S x ^ 2 = 2 ^ S.card * R S 1 1 x := by
-  unfold magnitude R
-  rw [← Finset.prod_pow, ← Finset.prod_const, ← Finset.prod_mul_distrib]
-  apply Finset.prod_congr rfl
-  intro n _
-  rw [Complex.sq_norm, Complex.normSq_add, ← Complex.sq_norm (Complex.exp _),
-    Complex.norm_exp_ofReal_mul_I, Complex.normSq_one, one_mul,
-    Complex.conj_re, Complex.exp_ofReal_mul_I_re]
-  simp only [wave, Int.cast_natCast, one_mul]
-  ring_nf
-
--- The slack is uniform over the whole interval, even at the endpoints.
-lemma scalar (z : ℝ) (hz : |z| ≤ 1) :
-    (1 + z) ^ 2 ≤ (999 / 1000 : ℝ) ^ 4 *
-      ((1 + z) * (1 + z / 2) ^ 2 * (1 - (2 * z ^ 2 - 1) / 20)) := by
-  obtain ⟨hlo,hhi⟩ := abs_le.mp hz
-  have h1 : 1 / 4 ≤ (1 + z / 2) ^ 2 := by nlinarith [sq_nonneg (z + 1)]
-  have h2 : (1 + z / 2) ^ 2 ≤ 9 / 4 := by
-    nlinarith [mul_nonneg (sub_nonneg.mpr hhi) (show 0 ≤ 5 + z by linarith)]
-  have h3 : (1 + z) + 1 / 80 ≤ (1 + z / 2) ^ 2 * (1 - (2 * z ^ 2 - 1) / 20) := by
-    nlinarith [mul_le_mul_of_nonneg_right h2 (sq_nonneg z), sq_nonneg z]
-  have h4 : 1 + z ≤ (999 / 1000 : ℝ) ^ 4 *
-      ((1 + z / 2) ^ 2 * (1 - (2 * z ^ 2 - 1) / 20)) := by linarith
-  have hh := mul_le_mul_of_nonneg_left h4 (show 0 ≤ 1 + z by linarith)
-  ring_nf at hh ⊢
-  exact hh
-
-lemma fourth (S : Finset ℕ) (x : ℝ) :
-    R S 1 1 x ^ 2 ≤ ((999 / 1000 : ℝ) ^ 4) ^ S.card *
-      (R S 1 1 x * R S (1/2) 1 x ^ 2 * R S (-1/20) 2 x) := by
-  unfold R
-  rw [← Finset.prod_pow, ← Finset.prod_const, ← Finset.prod_pow,
-    ← Finset.prod_mul_distrib, ← Finset.prod_mul_distrib, ← Finset.prod_mul_distrib]
-  apply Finset.prod_le_prod (fun _ _ => sq_nonneg _)
-  intro n _
-  have he : wave 2 n x = 2 * wave 1 n x ^ 2 - 1 := by
+private theorem wave_mul {m n : ℤ} (hm : 0 ≤ m) (hn : 0 ≤ n) (hne : m ≠ n) :
+    (∫ t in (0 : ℝ)..1, wave m t * wave n t) = 0 := by
+  have h (t : ℝ) : wave m t * wave n t = (wave (m - n) t + wave (m + n) t) / 2 := by
     unfold wave
-    rw [← Real.cos_two_mul]
     push_cast
-    congr 1
+    rw [add_mul, add_mul, sub_mul, sub_mul]
+    linarith [Real.two_mul_cos_mul_cos ((m : ℝ) * (2 * Real.pi) * t)
+      ((n : ℝ) * (2 * Real.pi) * t)]
+  simp_rw [h]
+  rw [integral_div, integral_add ((wave_cont _).intervalIntegrable 0 1) ((wave_cont _).intervalIntegrable 0 1),
+    wave_int (sub_ne_zero.mpr hne), wave_int (show m + n ≠ 0 by omega)]
+  norm_num
+
+private theorem wave_sum_sq (s : Finset ℕ) (f : ℕ → ℤ) (hf : Function.Injective f)
+    (hf₀ : ∀ i, 0 ≤ f i) :
+    (∫ t in (0 : ℝ)..1, (∑ i ∈ s, wave (f i) t) ^ 2) ≤ s.card := by
+  classical
+  simp_rw [sq, Finset.sum_mul, Finset.mul_sum]
+  have hc i j : Continuous (fun t => wave (f i) t * wave (f j) t) :=
+    (wave_cont _).mul (wave_cont _)
+  rw [integral_finset_sum (fun i _ => (continuous_finset_sum _ fun j _ => hc i j).intervalIntegrable 0 1)]
+  simp_rw [integral_finset_sum (fun j _ => (hc _ j).intervalIntegrable 0 1)]
+  calc
+    _ ≤ ∑ i ∈ s, ∑ j ∈ s, if i = j then (1 : ℝ) else 0 := by
+      apply Finset.sum_le_sum
+      intro i hi
+      apply Finset.sum_le_sum
+      intro j hj
+      split_ifs with h
+      · subst j
+        simpa using integral_mono_on (μ := MeasureTheory.volume) (by norm_num : (0 : ℝ) ≤ 1)
+          ((hc i i).intervalIntegrable 0 1) ((continuous_const (y := (1 : ℝ))).intervalIntegrable 0 1)
+          (fun t _ => show wave (f i) t * wave (f i) t ≤ 1 from by
+            unfold wave
+            nlinarith [Real.sin_sq_add_cos_sq ((f i : ℝ) * (2 * Real.pi) * t),
+              sq_nonneg (Real.sin ((f i : ℝ) * (2 * Real.pi) * t))])
+      · rw [wave_mul (hf₀ i) (hf₀ j) (fun he => h (hf he))]
+    _ = _ := by simp [Finset.sum_ite_eq', *]
+
+private theorem factor_bound (n : ℕ) (t : ℝ) :
+    ‖(1 : ℂ) + Complex.exp (((2 * Real.pi * (n : ℝ) * t : ℝ) : ℂ) * Complex.I)‖ /
+      Real.sqrt 2 ≤ Real.exp ((16 * wave n t - wave (2 * (n : ℤ)) t - 1) / 32) := by
+  let u := 2 * Real.pi * (n : ℝ) * t
+  let x := Real.cos u
+  let z := Complex.exp ((u : ℂ) * Complex.I)
+  let q := ‖(1 : ℂ) + z‖ / Real.sqrt 2
+  have hz : Complex.normSq z = 1 := by
+    rw [← Complex.sq_norm, Complex.norm_exp_ofReal_mul_I]
+    norm_num
+  have hs : (Real.sqrt 2) ^ 2 = 2 := Real.sq_sqrt (by norm_num)
+  have hq : q ^ 2 = 1 + x := by
+    dsimp [q]
+    rw [div_pow, hs, Complex.sq_norm, Complex.normSq_add, hz]
+    simp [z, x, Complex.exp_ofReal_mul_I_re]
     ring
-  rw [he]
-  have h : |wave 1 n x| ≤ 1 := Real.abs_cos_le_one _
-  have hh := scalar (wave 1 n x) h
-  ring_nf at hh ⊢
-  exact hh
+  have hx₁ : x ≤ 1 := Real.cos_le_one _
+  have hx₂ : -1 ≤ x := Real.neg_one_le_cos _
+  have hx₃ : x ^ 2 ≤ 1 := by nlinarith [mul_nonneg (sub_nonneg.mpr hx₁) (show 0 ≤ 1 + x by linarith)]
+  have hq' : q ≤ 1 + x / 2 - x ^ 2 / 16 := by
+    have hpoly : q ^ 2 ≤ (1 + x / 2 - x ^ 2 / 16) ^ 2 := by
+      rw [hq]
+      nlinarith [mul_nonneg (sq_nonneg x) (sub_nonneg.mpr hx₁), sq_nonneg (x ^ 2)]
+    nlinarith [sq_nonneg (q - (1 + x / 2 - x ^ 2 / 16))]
+  change q ≤ _
+  have h₁ : wave n t = x := by
+    unfold wave x u
+    push_cast
+    rw [mul_comm (n : ℝ)]
+  have h₂ : wave (2 * (n : ℤ)) t = 2 * x ^ 2 - 1 := by
+    unfold wave x
+    push_cast
+    rw [show 2 * (n : ℝ) * (2 * Real.pi) * t = 2 * u by dsimp [u]; ring, Real.cos_two_mul]
+  rw [h₁, h₂]
+  exact hq'.trans (by linarith [Real.add_one_le_exp ((16 * x - (2 * x ^ 2 - 1) - 1) / 32)])
 
-lemma agm (a b c : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c) :
-    a * b ^ 2 * c ≤ ((a + 2 * b + c) / 4) ^ 4 := by
-  have h : (a + c) / 2 * b ≤ ((a + 2 * b + c) / 4) ^ 2 := by
-    nlinarith [sq_nonneg (a + c - 2 * b)]
-  calc
-    _ ≤ ((a + c) / 2 * b) ^ 2 := by
-      nlinarith [mul_nonneg (sq_nonneg (a - c)) (sq_nonneg b)]
-    _ ≤ (((a + 2 * b + c) / 4) ^ 2) ^ 2 := by gcongr
-    _ = _ := by ring
-
-noncomputable def majorant (S : Finset ℕ) (x : ℝ) :=
-  (R S 1 1 x + 2 * R S (1/2) 1 x + R S (-1/20) 2 x) / 4
-
-lemma pointwise (S : Finset ℕ) (x : ℝ) :
-    magnitude S x ≤ (√2 * (999 / 1000)) ^ S.card * majorant S x := by
-  have ha := Rnonneg S 1 (by norm_num) 1 x
-  have hb := Rnonneg S (1/2) (by norm_num) 1 x
-  have hc := Rnonneg S (-1/20) (by norm_num) 2 x
-  have hp : 0 ≤ majorant S x := by unfold majorant; positivity
-  have hi : R S 1 1 x ^ 2 ≤ ((999 / 1000 : ℝ) ^ 4) ^ S.card * majorant S x ^ 4 :=
-    (fourth S x).trans (mul_le_mul_of_nonneg_left (agm _ _ _ ha hb hc) (by positivity))
-  apply le_of_pow_le_pow_left₀ (show 4 ≠ (0 : ℕ) by decide) (by positivity)
-  calc
-    magnitude S x ^ 4 = (2 ^ S.card) ^ 2 * R S 1 1 x ^ 2 := by
-      rw [← mul_pow, ← mag_sq]; ring
-    _ ≤ (2 ^ S.card) ^ 2 * (((999 / 1000 : ℝ) ^ 4) ^ S.card * majorant S x ^ 4) :=
-      mul_le_mul_of_nonneg_left hi (sq_nonneg _)
-    _ = _ := by
-      have pow_swap (v : ℝ) (k l : ℕ) : (v ^ k) ^ l = (v ^ l) ^ k := by
-        rw [← pow_mul, mul_comm k, pow_mul]
-      rw [mul_pow, mul_pow, mul_pow, pow_swap 2 S.card 2, pow_swap (√2) S.card 4,
-        pow_swap (999/1000) S.card 4,
-        show (√2 : ℝ) ^ 4 = 2 ^ 2 by rw [show 4 = 2 * 2 from rfl, pow_mul, Real.sq_sqrt (by norm_num)]]
-      ring
-
-lemma intMajor (S : Finset ℕ) :
-    (∫ x in (0 : ℝ)..1, majorant S x) ≤ ∫ x in (0 : ℝ)..1, R S 1 1 x := by
-  have ia := (contR S 1 1).intervalIntegrable (0 : ℝ) 1 (μ := volume)
-  have ib := (contR S (1/2) 1).intervalIntegrable (0 : ℝ) 1 (μ := volume)
-  have ic := (contR S (-1/20) 2).intervalIntegrable (0 : ℝ) 1 (μ := volume)
-  unfold majorant
-  rw [intervalIntegral.integral_div, intervalIntegral.integral_add (ia.add (ib.const_mul _)) ic,
-    intervalIntegral.integral_add ia (ib.const_mul _), intervalIntegral.integral_const_mul]
-  linarith [intR S (1/2) (by norm_num) 1 (by norm_num),
-    intR S (-1/20) (by norm_num) 2 (by norm_num)]
-
-theorem exponential_saving (S : Finset ℕ) (C : ℝ)
-    (h : (∫ x in (0 : ℝ)..1, magnitude S x ^ 2) ≤ C * 2 ^ S.card) :
-    (∫ x in (0 : ℝ)..1, magnitude S x) ≤ (√2 * (999 / 1000)) ^ S.card * C := by
-  have hc : Continuous (magnitude S) := by unfold magnitude; fun_prop
-  have hm : Continuous (majorant S) := by unfold majorant R wave; fun_prop
-  have hR : (∫ x in (0 : ℝ)..1, R S 1 1 x) ≤ C := by
-    simp_rw [mag_sq] at h
-    rw [intervalIntegral.integral_const_mul, mul_comm C] at h
-    exact le_of_mul_le_mul_left h (by positivity)
-  calc
-    _ ≤ ∫ x in (0 : ℝ)..1, (√2 * (999 / 1000)) ^ S.card * majorant S x := by
-      apply intervalIntegral.integral_mono (by norm_num)
-        (hc.intervalIntegrable _ _) ((continuous_const.mul hm).intervalIntegrable _ _)
-      exact pointwise S
-    _ ≤ _ := by
-      rw [intervalIntegral.integral_const_mul]
-      exact mul_le_mul_of_nonneg_left ((intMajor S).trans hR) (by positivity)
-
-lemma gap (C : ℝ) (hC : 0 < C) :
-    ∃ K : ℕ, ∀ S : Finset ℕ, K ≤ S.card →
-      (∫ x in (0 : ℝ)..1, magnitude S x ^ 2) ≤ C * 2 ^ S.card →
-      (∫ x in (0 : ℝ)..1, magnitude S x) < (1 - 1 / 2) * √(C * 2 ^ S.card) := by
-  obtain ⟨K,hK⟩ := exists_pow_lt_of_lt_one (show 0 < (1 - 1/2) * √C / C by
-    apply div_pos _ hC; exact mul_pos (by norm_num) (Real.sqrt_pos.mpr hC))
-    (show (999 / 1000 : ℝ) < 1 by norm_num)
-  refine ⟨K, fun S hS h => (exponential_saving S C h).trans_lt ?_⟩
-  have hs : (999 / 1000 : ℝ) ^ S.card * C < (1 - 1/2) * √C :=
-    (lt_div_iff₀ hC).mp (lt_of_le_of_lt
-      (pow_le_pow_of_le_one (by norm_num) (by norm_num) hS) hK)
-  have he : √((2 : ℝ) ^ S.card) = (√2) ^ S.card := by
-    rw [Real.sqrt_eq_iff_mul_self_eq_of_pos (by positivity), ← mul_pow,
-      Real.mul_self_sqrt (by norm_num)]
-  rw [Real.sqrt_mul hC.le, he, mul_pow, mul_assoc, ← mul_assoc (1 - 1/2 : ℝ),
-    mul_comm _ ((√2) ^ S.card)]
-  exact mul_lt_mul_of_pos_left hs (by positivity)
-
-end SubsetSumGap
-
-theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_261255.main) := by
-  rintro ⟨C,hC,h⟩
-  obtain ⟨K,hK⟩ := SubsetSumGap.gap C hC
-  obtain ⟨N,δ,S,_,_,_,hS,_,_,h₂,h₁⟩ := h (1/2) (by norm_num) K
-  exact (hK S hS h₂).not_ge h₁
+theorem OMA.solution : type_of% @OMA.S_mo_261255.main := by
+  intro C hC ε hε
+  let c := Real.sqrt C
+  have hc : 0 < c := Real.sqrt_pos.2 hC
+  obtain ⟨K, hK⟩ := exists_nat_gt (max (128 / (ε * c)) (8224 / ε ^ 2))
+  refine ⟨K, ?_⟩
+  intro N s δ _ _ _ _ _ hcard hmoment
+  let k : ℝ := s.card
+  have hk₁ : 128 / (ε * c) < k := (le_max_left ..).trans_lt (hK.trans_le (Nat.cast_le.mpr hcard))
+  have hk₂ : 8224 / ε ^ 2 < k := (le_max_right ..).trans_lt (hK.trans_le (Nat.cast_le.mpr hcard))
+  have hk : 0 < k := (by positivity : 0 < 128 / (ε * c)).trans hk₁
+  let S := (Real.sqrt 2) ^ s.card
+  have hS : 0 < S := by dsimp [S]; positivity
+  have hS₂ : S ^ 2 = (2 : ℝ) ^ s.card := by
+    dsimp [S]
+    rw [← pow_mul, mul_comm s.card, pow_mul, Real.sq_sqrt (by norm_num)]
+  let M := Real.sqrt (C * (2 : ℝ) ^ s.card)
+  have hM : 0 < M := by dsimp [M]; positivity
+  have hM₂ : M ^ 2 = C * (2 : ℝ) ^ s.card := Real.sq_sqrt (by positivity)
+  have hMS : M = c * S := by
+    apply (sq_eq_sq₀ hM.le (mul_nonneg hc.le hS.le)).mp
+    rw [mul_pow, hS₂, hM₂, show c ^ 2 = C from Real.sq_sqrt hC.le]
+  let F := fun t => fourierProduct s t / M
+  let A := fun t => ∑ n ∈ s, wave n t
+  let B := fun t => ∑ n ∈ s, wave (2 * (n : ℤ)) t
+  have hF : Continuous F := by unfold F fourierProduct; fun_prop
+  have hA : Continuous A := continuous_finset_sum _ (fun _ _ => wave_cont _)
+  have hB : Continuous B := continuous_finset_sum _ (fun _ _ => wave_cont _)
+  have hA₂ : (∫ t in (0 : ℝ)..1, A t ^ 2) ≤ k :=
+    wave_sum_sq s (fun n => n) (by intro a b h; dsimp at h; exact_mod_cast h) (by intro i; positivity)
+  have hB₂ : (∫ t in (0 : ℝ)..1, B t ^ 2) ≤ k :=
+    wave_sum_sq s (fun n => 2 * (n : ℤ)) (by intro a b h; dsimp at h; omega) (by intro i; positivity)
+  have hF₂ : (∫ t in (0 : ℝ)..1, F t ^ 2) ≤ 1 := by
+    simp only [F, div_pow, integral_div]
+    rw [show (∫ t in (0 : ℝ)..1, fourierProduct s t ^ 2) = secondMoment s from rfl]
+    rw [div_le_one (by positivity), hM₂]
+    exact hmoment
+  have hcoef : 1028 / (ε * k ^ 2) * (k + k) ≤ ε / 4 := by
+    have hh := (div_lt_iff₀ (sq_pos_of_pos hε)).mp hk₂
+    have heq : 1028 / (ε * k ^ 2) * (k + k) = 2056 / (ε * k) := by field_simp; ring
+    rw [heq, div_le_iff₀ (mul_pos hε hk)]
+    nlinarith
+  have hpoint (t : ℝ) : F t ≤ ε / 2 + ε / 4 * F t ^ 2 +
+      1028 / (ε * k ^ 2) * (A t ^ 2 + B t ^ 2) := by
+    by_cases ht : 16 * A t - B t ≤ k / 2
+    · have hp : fourierProduct s t / S ≤ Real.exp ((16 * A t - B t - k) / 32) := by
+        unfold fourierProduct S
+        rw [← Finset.prod_const, ← Finset.prod_div_distrib]
+        refine (Finset.prod_le_prod (fun _ _ => by positivity) (fun n _ => factor_bound n t)).trans_eq ?_
+        rw [← Real.exp_sum]
+        congr 1
+        simp only [← Finset.sum_div, Finset.sum_sub_distrib, Finset.mul_sum,
+          Finset.sum_const, nsmul_eq_mul, mul_one, A, B, k]
+      have he : Real.exp (-k / 64) ≤ 64 / k := by
+        rw [show -k / 64 = -(k / 64) by ring, Real.exp_neg, inv_eq_one_div,
+          div_le_div_iff₀ (Real.exp_pos _) hk]
+        linarith [Real.add_one_le_exp (k / 64)]
+      have hsmall : F t ≤ ε / 2 := by
+        have hh := (div_lt_iff₀ (mul_pos hε hc)).mp hk₁
+        dsimp [F]
+        rw [hMS, mul_comm c S, ← div_div]
+        apply (div_le_iff₀ hc).2
+        refine hp.trans ((Real.exp_le_exp.mpr (by linarith)).trans (he.trans ?_))
+        rw [div_le_iff₀ hk]
+        nlinarith
+      have hnn : 0 ≤ ε / 4 * F t ^ 2 + 1028 / (ε * k ^ 2) * (A t ^ 2 + B t ^ 2) := by positivity
+      linarith
+    · have hq : k ^ 2 ≤ 1028 * (A t ^ 2 + B t ^ 2) := by
+        have ht' : k / 2 < 16 * A t - B t := lt_of_not_ge ht
+        have hh := mul_nonneg (sub_nonneg.mpr ht'.le)
+          (show 0 ≤ 16 * A t - B t + k / 2 by linarith)
+        nlinarith [sq_nonneg (A t + 16 * B t)]
+      have hy : F t ≤ ε / 4 * F t ^ 2 + 1 / ε := by
+        have hh : 0 ≤ ε * (F t - 2 / ε) ^ 2 := by positivity
+        field_simp at hh ⊢
+        nlinarith
+      have hz := mul_le_mul_of_nonneg_left hq (show 0 ≤ 1028 / (ε * k ^ 2) / 1028 by positivity)
+      have hh : 1 / ε ≤ 1028 / (ε * k ^ 2) * (A t ^ 2 + B t ^ 2) := by
+        calc 1 / ε = (1028 / (ε * k ^ 2) / 1028) * k ^ 2 := by field_simp
+          _ ≤ (1028 / (ε * k ^ 2) / 1028) * (1028 * (A t ^ 2 + B t ^ 2)) := hz
+          _ = 1028 / (ε * k ^ 2) * (A t ^ 2 + B t ^ 2) := by ring
+      linarith
+  have hsum := (hA.pow 2).add (hB.pow 2)
+  have hright : Continuous (fun t => ε / 2 + ε / 4 * F t ^ 2 +
+      1028 / (ε * k ^ 2) * (A t ^ 2 + B t ^ 2)) := by fun_prop
+  have h := integral_mono_on (μ := MeasureTheory.volume) (by norm_num : (0 : ℝ) ≤ 1) (hF.intervalIntegrable 0 1)
+    (hright.intervalIntegrable 0 1) (fun t _ => hpoint t)
+  rw [integral_add ((by fun_prop : Continuous fun t => ε / 2 + ε / 4 * F t ^ 2).intervalIntegrable 0 1)
+      ((by fun_prop : Continuous fun t => 1028 / (ε * k ^ 2) * (A t ^ 2 + B t ^ 2)).intervalIntegrable 0 1),
+    integral_add ((by fun_prop : Continuous fun _ : ℝ => ε / 2).intervalIntegrable 0 1)
+      ((by fun_prop : Continuous fun t => ε / 4 * F t ^ 2).intervalIntegrable 0 1),
+    integral_const_mul, integral_const_mul,
+    integral_add ((by fun_prop : Continuous fun t => A t ^ 2).intervalIntegrable 0 1)
+      ((by fun_prop : Continuous fun t => B t ^ 2).intervalIntegrable 0 1)] at h
+  simp only [integral_const, sub_zero, one_smul] at h
+  have hw := mul_le_mul_of_nonneg_left (add_le_add hA₂ hB₂)
+    (show 0 ≤ 1028 / (ε * k ^ 2) by positivity)
+  have hfinal : (∫ t in (0 : ℝ)..1, F t) ≤ ε := by
+    nlinarith [hw.trans hcoef, mul_le_mul_of_nonneg_left hF₂ (show 0 ≤ ε / 4 by positivity)]
+  simp only [F, integral_div] at hfinal
+  rw [show (∫ t in (0 : ℝ)..1, fourierProduct s t) = firstMoment s from rfl] at hfinal
+  exact (div_le_iff₀ hM).mp hfinal
