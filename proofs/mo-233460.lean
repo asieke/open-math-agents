@@ -1,721 +1,651 @@
 import OMAStatements.S_mo_233460
 
-/-!
-# Regular triangulations by bounded integer tables
+namespace OMA.S_mo_233460_Proof
 
-Source https://mathoverflow.net/questions/233460
+open OMA.S_mo_233460
 
-For spanning trees and the Cayley background see F. Santos,
-*The Cayley trick and triangulations of products of simplices*,
-https://arxiv.org/abs/math/0312069. For the standard lifting viewpoint
-see De Loera, Rambau and Santos, *Triangulations* (2010).
+private lemma pts_fst_mono {n k : ℕ} (S : Staircase n k) {t₁ t₂ : Fin (n + k + 1)} (h : t₁ ≤ t₂) :
+    (S.pts t₁).1.val ≤ (S.pts t₂).1.val := by
+  obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le h
+  induction d generalizing t₂ with
+  | zero =>
+    have : t₁ = t₂ := Fin.ext (by omega)
+    subst this; exact le_rfl
+  | succ d ih =>
+    have ht : t₁.val + d < n + k := by omega
+    let tm : Fin (n + k + 1) := ⟨t₁.val + d, by omega⟩
+    have htm : (S.pts t₁).1.val ≤ (S.pts tm).1.val := ih (by change t₁.val ≤ t₁.val + d; omega) rfl
+    have hstep := S.step ⟨t₁.val + d, ht⟩
+    have hsucc : (⟨t₁.val + d, ht⟩ : Fin (n + k)).succ = t₂ := Fin.ext (by simp; omega)
+    have hcast : (⟨t₁.val + d, ht⟩ : Fin (n + k)).castSucc = tm := Fin.ext rfl
+    rw [hsucc, hcast] at hstep
+    rcases hstep with ⟨h1, _⟩ | ⟨h1, _⟩ <;> omega
 
-We reduce lower-face decisions to integral cut vectors. A centered
-rounding argument turns a Carathéodory dependence into a nonempty
-sinkless graph on tables of radius floor((nk+1)/2). Conversely a strict
-separating functional increases along every edge. The final estimate
-uses the Sauer–Shelah lemma on the realized sign patterns.
--/
+private lemma pts_snd_mono {n k : ℕ} (S : Staircase n k) {t₁ t₂ : Fin (n + k + 1)} (h : t₁ ≤ t₂) :
+    (S.pts t₁).2.val ≤ (S.pts t₂).2.val := by
+  obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le h
+  induction d generalizing t₂ with
+  | zero =>
+    have : t₁ = t₂ := Fin.ext (by omega)
+    subst this; exact le_rfl
+  | succ d ih =>
+    have ht : t₁.val + d < n + k := by omega
+    let tm : Fin (n + k + 1) := ⟨t₁.val + d, by omega⟩
+    have htm : (S.pts t₁).2.val ≤ (S.pts tm).2.val := ih (by change t₁.val ≤ t₁.val + d; omega) rfl
+    have hstep := S.step ⟨t₁.val + d, ht⟩
+    have hsucc : (⟨t₁.val + d, ht⟩ : Fin (n + k)).succ = t₂ := Fin.ext (by simp; omega)
+    have hcast : (⟨t₁.val + d, ht⟩ : Fin (n + k)).castSucc = tm := Fin.ext rfl
+    rw [hsucc, hcast] at hstep
+    rcases hstep with ⟨_, h2⟩ | ⟨_, h2⟩ <;> omega
 
-open Set MeasureTheory OMA.S_mo_233460
-namespace ProductTrees
-noncomputable section
-variable {ι α : Type} [Fintype ι] [Fintype α]
+private lemma pts_sum {n k : ℕ} (S : Staircase n k) (t : Fin (n + k + 1)) :
+    (S.pts t).1.val + (S.pts t).2.val = t.val := by
+  rcases t with ⟨m, hm⟩
+  induction m with
+  | zero =>
+    have h0 : (⟨0, hm⟩ : Fin (n + k + 1)) = 0 := rfl
+    rw [h0, S.start_eq]; rfl
+  | succ m ih =>
+    have hm' : m < n + k := by omega
+    have hprev := ih (by omega)
+    have hstep := S.step ⟨m, hm'⟩
+    have hsucc : (⟨m, hm'⟩ : Fin (n + k)).succ = ⟨m + 1, hm⟩ := Fin.ext rfl
+    have hcast : (⟨m, hm'⟩ : Fin (n + k)).castSucc = ⟨m, by omega⟩ := Fin.ext rfl
+    rw [hsucc, hcast] at hstep
+    dsimp only at *
+    rcases hstep with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega
 
-def vec (r : ι → ℤ) : ι → ℝ := fun j => (r j : ℝ)
+private def xSteps {n k : ℕ} (S : Staircase n k) : Finset (Fin (n + k)) :=
+  Finset.univ.filter (fun t : Fin (n + k) => (S.pts t.succ).1.val = (S.pts t.castSucc).1.val + 1)
 
-def cost (w : ι → ℝ) (r : ι → ℤ) := ∑ j, w j * (r j : ℝ)
+private lemma pts_fst_eq_card {n k : ℕ} (S : Staircase n k) (m : ℕ) (hm : m < n + k + 1) :
+    (S.pts ⟨m, hm⟩).1.val = ((xSteps S).filter (fun t : Fin (n + k) => t.val < m)).card := by
+  induction m with
+  | zero =>
+    have h0 : (⟨0, hm⟩ : Fin (n + k + 1)) = 0 := rfl
+    rw [h0, S.start_eq]
+    simp
+  | succ m ih =>
+    have hm' : m < n + k := by omega
+    have hprev := ih (by omega)
+    have hfilt : (xSteps S).filter (fun t : Fin (n + k) => t.val < m + 1) =
+        if ⟨m, hm'⟩ ∈ xSteps S then
+          insert ⟨m, hm'⟩ ((xSteps S).filter (fun t : Fin (n + k) => t.val < m))
+        else
+          (xSteps S).filter (fun t : Fin (n + k) => t.val < m) := by
+      split_ifs with hmem
+      · ext t
+        simp only [Finset.mem_filter, Finset.mem_insert]
+        constructor
+        · rintro ⟨ht, hlt⟩
+          by_cases heq : t.val = m
+          · left; exact Fin.ext heq
+          · right; exact ⟨ht, by omega⟩
+        · rintro (rfl | ⟨ht, hlt⟩)
+          · exact ⟨hmem, Nat.lt_succ_self m⟩
+          · exact ⟨ht, by omega⟩
+      · ext t
+        simp only [Finset.mem_filter]
+        constructor
+        · rintro ⟨ht, hlt⟩
+          refine ⟨ht, ?_⟩
+          by_contra hge
+          have : t = ⟨m, hm'⟩ := Fin.ext (by dsimp only; omega)
+          exact hmem (this ▸ ht)
+        · rintro ⟨ht, hlt⟩
+          exact ⟨ht, by omega⟩
+    rw [hfilt]
+    have hstep := S.step ⟨m, hm'⟩
+    have hsucc : (⟨m, hm'⟩ : Fin (n + k)).succ = ⟨m + 1, hm⟩ := Fin.ext rfl
+    have hcast : (⟨m, hm'⟩ : Fin (n + k)).castSucc = ⟨m, by omega⟩ := Fin.ext rfl
+    split_ifs with hmem
+    · rw [Finset.card_insert_of_notMem (by simp)]
+      simp only [xSteps, Finset.mem_filter, Finset.mem_univ, true_and] at hmem
+      rw [hsucc, hcast] at hmem
+      omega
+    · simp only [xSteps, Finset.mem_filter, Finset.mem_univ, true_and] at hmem
+      rw [hsucc, hcast] at hstep hmem
+      rcases hstep with ⟨h1, _⟩ | ⟨h1, _⟩
+      · exact absurd h1 hmem
+      · omega
 
-theorem cost_neg (w : ι → ℝ) (r : ι → ℤ) :
-    cost w (-r) = -cost w r := by simp [cost, Finset.sum_neg_distrib]
+private lemma xSteps_card {n k : ℕ} (S : Staircase n k) : (xSteps S).card = n := by
+  have h := pts_fst_eq_card S (n + k) (Nat.lt_succ_self _)
+  rw [S.end_eq] at h
+  have hfilt : (xSteps S).filter (fun t : Fin (n + k) => t.val < n + k) = xSteps S := by
+    ext t; simp [t.isLt]
+  rw [hfilt] at h
+  exact h.symm
 
-def positiveWeights (v : α → ι → ℤ) := ∃ w : ι → ℝ, ∀ i, 0 < cost w (v i)
+private def fromFinset {n k : ℕ} (s : { s : Finset (Fin (n + k)) // s.card = n }) :
+    Staircase n k where
+  pts t :=
+    let x := (s.val.filter (fun i : Fin (n + k) => i.val < t.val)).card
+    have hx : x ≤ n := (Finset.card_filter_le _ _).trans s.2.le
+    have hxt : x ≤ t.val := by
+      have h1 : (s.val.filter (fun i : Fin (n + k) => i.val < t.val)) ⊆
+          Finset.univ.filter (fun i : Fin (n + k) => i.val < t.val) := by
+        intro i hi; simp at hi ⊢; exact hi.2
+      have h2 : (Finset.univ.filter (fun i : Fin (n + k) => i.val < t.val)).card ≤ t.val := by
+        calc (Finset.univ.filter (fun i : Fin (n + k) => i.val < t.val)).card
+            ≤ (Finset.range t.val).card := by
+              apply Finset.card_le_card_of_injOn (fun i => i.val)
+              · intro i hi; simp at hi ⊢; exact hi
+              · intro a _ b _ hab; exact Fin.ext hab
+          _ = t.val := Finset.card_range t.val
+      exact (Finset.card_le_card h1).trans h2
+    have hy : t.val - x ≤ k := by
+      have hsub : Finset.univ.filter (fun i : Fin (n + k) => i.val < t.val) =
+          (s.val.filter (fun i : Fin (n + k) => i.val < t.val)) ∪
+          ((Finset.univ \ s.val).filter (fun i : Fin (n + k) => i.val < t.val)) := by
+        ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union,
+          Finset.mem_sdiff]
+        tauto
+      have hdisj : Disjoint (s.val.filter (fun i : Fin (n + k) => i.val < t.val))
+          ((Finset.univ \ s.val).filter (fun i : Fin (n + k) => i.val < t.val)) := by
+        rw [Finset.disjoint_left]
+        intro i hi1 hi2
+        simp at hi1 hi2
+        exact hi2.1 hi1.1
+      have hcard_lt : (Finset.univ.filter (fun i : Fin (n + k) => i.val < t.val)).card = t.val := by
+        rw [← Finset.card_range t.val]
+        apply Finset.card_bij (fun (i : Fin (n + k)) _ => i.val)
+        · intro i hi; simp at hi ⊢; exact hi
+        · intro a _ b _ hab; exact Fin.ext hab
+        · intro b hb
+          simp only [Finset.mem_range] at hb
+          exact ⟨⟨b, by omega⟩, by simp [hb], rfl⟩
+      have hcard_comp : (Finset.univ \ s.val).card = k := by
+        rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin, s.2]
+        omega
+      have hle : ((Finset.univ \ s.val).filter (fun i : Fin (n + k) => i.val < t.val)).card ≤ k :=
+        (Finset.card_filter_le _ _).trans hcard_comp.le
+      have hadd := congrArg Finset.card hsub
+      rw [hcard_lt, Finset.card_union_of_disjoint hdisj] at hadd
+      omega
+    (⟨x, Nat.lt_succ_of_le hx⟩, ⟨t.val - x, Nat.lt_succ_of_le hy⟩)
+  start_eq := by
+    ext <;> simp
+  end_eq := by
+    have hfilt : s.val.filter (fun i : Fin (n + k) => i.val < n + k) = s.val := by
+      ext i; simp [i.isLt]
+    ext <;> simp [hfilt, s.2]
+  step t := by
+    have hfilt : s.val.filter (fun i : Fin (n + k) => i.val < t.val + 1) =
+        if t ∈ s.val then
+          insert t (s.val.filter (fun i : Fin (n + k) => i.val < t.val))
+        else
+          s.val.filter (fun i : Fin (n + k) => i.val < t.val) := by
+      split_ifs with hmem
+      · ext i
+        simp only [Finset.mem_filter, Finset.mem_insert]
+        constructor
+        · rintro ⟨hi, hlt⟩
+          by_cases heq : i.val = t.val
+          · left; exact Fin.ext heq
+          · right; exact ⟨hi, by omega⟩
+        · rintro (rfl | ⟨hi, hlt⟩)
+          · exact ⟨hmem, Nat.lt_succ_self _⟩
+          · exact ⟨hi, by omega⟩
+      · ext i
+        simp only [Finset.mem_filter]
+        constructor
+        · rintro ⟨hi, hlt⟩
+          refine ⟨hi, ?_⟩
+          by_contra hge
+          have : i = t := Fin.ext (by omega)
+          exact hmem (this ▸ hi)
+        · rintro ⟨hi, hlt⟩
+          exact ⟨hi, by omega⟩
+    dsimp only
+    simp only [Fin.val_succ, Fin.val_castSucc, hfilt]
+    split_ifs with hmem
+    · left
+      rw [Finset.card_insert_of_notMem (by simp)]
+      have hle : (s.val.filter (fun i : Fin (n + k) => i.val < t.val)).card ≤ t.val := by
+        calc (s.val.filter (fun i : Fin (n + k) => i.val < t.val)).card
+            ≤ (Finset.range t.val).card := by
+              apply Finset.card_le_card_of_injOn (fun i => i.val)
+              · intro i hi; simp at hi ⊢; exact hi.2
+              · intro a _ b _ hab; exact Fin.ext hab
+          _ = t.val := Finset.card_range t.val
+      omega
+    · right
+      have hle : (s.val.filter (fun i : Fin (n + k) => i.val < t.val)).card ≤ t.val := by
+        calc (s.val.filter (fun i : Fin (n + k) => i.val < t.val)).card
+            ≤ (Finset.range t.val).card := by
+              apply Finset.card_le_card_of_injOn (fun i => i.val)
+              · intro i hi; simp at hi ⊢; exact hi.2
+              · intro a _ b _ hab; exact Fin.ext hab
+          _ = t.val := Finset.card_range t.val
+      omega
 
-theorem separated_positive {v : α → ι → ℤ}
-    (h : 0 ∉ convexHull ℝ (range (fun i => vec (v i)))) : positiveWeights v := by
-  classical
-  obtain ⟨f,u,h0,hu⟩ := geometric_hahn_banach_point_closed (convex_convexHull ℝ _)
-    ((finite_range _).isCompact_convexHull ℝ).isClosed h
-  rw [map_zero] at h0
-  refine ⟨fun j => f (Pi.single j 1), fun i => ?_⟩
-  have he : vec (v i) = ∑ j, (v i j : ℝ) • (Pi.single j (1 : ℝ) : ι → ℝ) := by
-    funext j
-    simp [vec, Finset.sum_apply, Pi.single_apply]
-  have hp := h0.trans (hu (vec (v i)) (subset_convexHull ℝ _ (mem_range_self i)))
-  rw [he, map_sum] at hp
-  simpa only [cost, map_smul, smul_eq_mul, mul_comm] using hp
+private lemma staircase_equiv_fin (n k : ℕ) :
+    Nonempty (Staircase n k ≃ Fin (Nat.choose (n + k) n)) := by
+  let e1 : Staircase n k ≃ { s : Finset (Fin (n + k)) // s.card = n } :=
+    { toFun := fun S => ⟨xSteps S, xSteps_card S⟩
+      invFun := fromFinset
+      left_inv := fun S => by
+        cases S with | mk pts hstart hend hstep =>
+        dsimp only [fromFinset]
+        congr 1
+        funext t
+        have h1 := pts_fst_eq_card ⟨pts, hstart, hend, hstep⟩ t.val t.isLt
+        have h2 := pts_sum ⟨pts, hstart, hend, hstep⟩ t
+        ext
+        · exact h1.symm
+        · dsimp only at h1 h2 ⊢
+          rw [← h1, Fin.eta]
+          omega
+      right_inv := fun s => by
+        ext t
+        simp only [xSteps, Finset.mem_filter, Finset.mem_univ, true_and, fromFinset,
+          Fin.val_succ, Fin.val_castSucc]
+        have hfilt : s.val.filter (fun i : Fin (n + k) => i.val < t.val + 1) =
+            if t ∈ s.val then
+              insert t (s.val.filter (fun i : Fin (n + k) => i.val < t.val))
+            else
+              s.val.filter (fun i : Fin (n + k) => i.val < t.val) := by
+          split_ifs with hmem
+          · ext i
+            simp only [Finset.mem_filter, Finset.mem_insert]
+            constructor
+            · rintro ⟨hi, hlt⟩
+              by_cases heq : i.val = t.val
+              · left; exact Fin.ext heq
+              · right; exact ⟨hi, by omega⟩
+            · rintro (rfl | ⟨hi, hlt⟩)
+              · exact ⟨hmem, Nat.lt_succ_self _⟩
+              · exact ⟨hi, by omega⟩
+          · ext i
+            simp only [Finset.mem_filter]
+            constructor
+            · rintro ⟨hi, hlt⟩
+              refine ⟨hi, ?_⟩
+              by_contra hge
+              have : i = t := Fin.ext (by omega)
+              exact hmem (this ▸ hi)
+            · rintro ⟨hi, hlt⟩
+              exact ⟨hi, by omega⟩
+        rw [hfilt]
+        split_ifs with hmem
+        · simp [Finset.card_insert_of_notMem, hmem]
+        · simp [hmem] }
+  have hcard : Fintype.card { s : Finset (Fin (n + k)) // s.card = n } = Nat.choose (n + k) n := by
+    have heq : Fintype.card { s : Finset (Fin (n + k)) // s.card = n } =
+        (Finset.powersetCard n (Finset.univ : Finset (Fin (n + k)))).card := by
+      rw [← Fintype.card_coe]
+      apply Fintype.card_congr
+      exact
+        { toFun := fun s => ⟨s.1, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, s.2⟩⟩
+          invFun := fun s => ⟨s.1, (Finset.mem_powersetCard.mp s.2).2⟩
+          left_inv := fun _ => rfl
+          right_inv := fun _ => rfl }
+    rw [heq, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
+  exact ⟨e1.trans (Fintype.equivFinOfCardEq hcard)⟩
 
-/-- A nonseparable family already fails on at most d+1 vectors. -/
-theorem small_dependence {v : α → ι → ℤ} (hn : ¬ positiveWeights v) :
-    ∃ (κ : Type) (_ : Fintype κ) (i : κ → α) (p : κ → ℝ),
-      Fintype.card κ ≤ Fintype.card ι + 1 ∧
-      (∀ k, 0 ≤ p k) ∧ ∑ k, p k = 1 ∧
-      ∀ j, ∑ k, p k * (v (i k) j : ℝ) = 0 := by
-  classical
-  have h : (0 : ι → ℝ) ∈ convexHull ℝ (range fun i => vec (v i)) := by
-    by_contra h
-    exact hn (separated_positive h)
-  let K := Caratheodory.minCardFinsetOfMemConvexHull h
-  have ha : AffineIndependent ℝ (fun k : ↥K => k.val) :=
-    Caratheodory.affineIndependent_minCardFinsetOfMemConvexHull h
-  have hk : Fintype.card ↥K ≤ Fintype.card ι + 1 := by
-    simpa [Module.finrank_pi] using ha.card_le_finrank_succ.trans
-      (Nat.add_le_add_right (Submodule.finrank_le _) 1)
-  have hs (k : ↥K) : ∃ i, vec (v i) = k.val :=
-    Caratheodory.minCardFinsetOfMemConvexHull_subseteq h k.property
-  choose i hi using hs
-  have hm : (0 : ι → ℝ) ∈ convexHull ℝ (K : Set (ι → ℝ)) :=
-    Caratheodory.mem_minCardFinsetOfMemConvexHull h
-  rw [Finset.convexHull_eq] at hm
-  obtain ⟨w,hw,hw',he⟩ := hm
-  rw [K.centerMass_eq_of_sum_1 id hw', ← Finset.sum_attach] at he
-  refine ⟨↥K, inferInstance, i, fun k => w k.val, hk,
-    fun k => hw _ k.property, (Finset.sum_attach K w).trans hw', ?_⟩
-  intro j
-  have he' := congrFun he j
-  simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, id_eq, Pi.zero_apply] at he'
-  change ∑ k : ↥K, w k.val * vec (v (i k)) j = 0
-  simp_rw [hi]
-  exact he'
+private def uPot {n k : ℕ} (S : Staircase n k) (i : Fin (n + 1)) : ℝ :=
+  - ∑ t ∈ Finset.univ.filter (fun t : Fin (n + k) =>
+      (S.pts t.succ).1.val = (S.pts t.castSucc).1.val + 1 ∧ (S.pts t.castSucc).1.val < i.val),
+      ((S.pts t.castSucc).2.val : ℝ)
 
-theorem weights_acyclic {v : α → ι → ℤ} (hp : positiveWeights v) : acyclic v := by
-  classical
-  obtain ⟨w,hw⟩ := hp
-  intro S hn
-  let f : Table ι → ℝ := fun a => cost w (fun j => (a j).val)
-  obtain ⟨a,ha,hm⟩ := S.exists_max_image f hn
-  refine ⟨a,ha,fun b hb i he => ?_⟩
-  have hs : f b = f a + cost w (v i) := by
-    simp only [f, cost, he, Int.cast_add, mul_add, Finset.sum_add_distrib]
-  exact (hm b hb).not_gt (by rw [hs]; exact lt_add_of_pos_right _ (hw i))
+private def vPot {n k : ℕ} (S : Staircase n k) (j : Fin (k + 1)) : ℝ :=
+  - ∑ t ∈ Finset.univ.filter (fun t : Fin (n + k) =>
+      (S.pts t.succ).2.val = (S.pts t.castSucc).2.val + 1 ∧ (S.pts t.castSucc).2.val < j.val),
+      ((S.pts t.castSucc).1.val : ℝ)
 
-end
+private lemma xStep_unique {n k : ℕ} (S : Staircase n k) {t₁ t₂ : Fin (n + k)}
+    (h1 : (S.pts t₁.succ).1.val = (S.pts t₁.castSucc).1.val + 1)
+    (h2 : (S.pts t₂.succ).1.val = (S.pts t₂.castSucc).1.val + 1)
+    (heq : (S.pts t₁.castSucc).1.val = (S.pts t₂.castSucc).1.val) : t₁ = t₂ := by
+  by_contra hne
+  rcases lt_or_gt_of_ne hne with hlt | hgt
+  · have hle : t₁.succ ≤ t₂.castSucc := by
+      change t₁.val + 1 ≤ t₂.val; exact hlt
+    have hm := pts_fst_mono S hle
+    omega
+  · have hle : t₂.succ ≤ t₁.castSucc := by
+      change t₂.val + 1 ≤ t₁.val; exact hgt
+    have hm := pts_fst_mono S hle
+    omega
 
-/-! ## A bounded dependence walk -/
+private lemma yStep_unique {n k : ℕ} (S : Staircase n k) {t₁ t₂ : Fin (n + k)}
+    (h1 : (S.pts t₁.succ).2.val = (S.pts t₁.castSucc).2.val + 1)
+    (h2 : (S.pts t₂.succ).2.val = (S.pts t₂.castSucc).2.val + 1)
+    (heq : (S.pts t₁.castSucc).2.val = (S.pts t₂.castSucc).2.val) : t₁ = t₂ := by
+  by_contra hne
+  rcases lt_or_gt_of_ne hne with hlt | hgt
+  · have hle : t₁.succ ≤ t₂.castSucc := by
+      change t₁.val + 1 ≤ t₂.val; exact hlt
+    have hm := pts_snd_mono S hle
+    omega
+  · have hle : t₂.succ ≤ t₁.castSucc := by
+      change t₂.val + 1 ≤ t₁.val; exact hgt
+    have hm := pts_snd_mono S hle
+    omega
 
-noncomputable section
-variable {ι α κ : Type} [Fintype ι] [Fintype α] [Fintype κ]
-
-/-- Twice the rounding error of each clock stays between -1 and 1.
-Advance to the first clock at -1 and add 2 there. -/
-theorem clock_step [DecidableEq κ] {p a : κ → ℝ} (hp : ∀ k, 0 ≤ p k) (hs : ∑ k, p k = 1)
-    (ha : ∀ k, |a k| ≤ 1) :
-    ∃ (i : κ) (t : ℝ), ∀ k, |a k - t * p k + (if k = i then 2 else 0)| ≤ 1 := by
-  classical
-  let F := Finset.univ.filter fun k => 0 < p k
-  have hn : F.Nonempty := by
-    by_contra h
-    have hz : ∀ k, p k = 0 := by
-      intro k
-      exact le_antisymm (not_lt.mp fun h' => h ⟨k,Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _,h'⟩⟩) (hp _)
-    simp [hz] at hs
-  obtain ⟨i,hi,hm⟩ := F.exists_min_image (fun k => (a k + 1) / p k) hn
-  have hpi := (Finset.mem_filter.mp hi).2
-  let t := (a i + 1) / p i
-  have ht : 0 ≤ t := div_nonneg (by linarith [(abs_le.mp (ha i)).1]) hpi.le
-  refine ⟨i,t,fun k => ?_⟩
-  by_cases hk : k = i
-  · subst k
-    rw [if_pos rfl, show t * p i = a i + 1 from div_mul_cancel₀ _ hpi.ne']
-    rw [show a i - (a i + 1) + 2 = 1 by ring, abs_one]
-  · rw [if_neg hk, add_zero, abs_le]
-    obtain ⟨hl,hu⟩ := abs_le.mp (ha k)
-    refine ⟨?_, (sub_le_self _ (mul_nonneg ht (hp k))).trans hu⟩
-    rcases (hp k).eq_or_lt with h | h
-    · rw [← h, mul_zero, sub_zero]
-      exact hl
-    · have hh : t * p k ≤ a k + 1 := (le_div_iff₀ h).mp
-        (hm k (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩))
+private lemma pot_eq_on_staircase {n k : ℕ} (S : Staircase n k) (t : Fin (n + k + 1)) :
+    uPot S (S.pts t).1 + vPot S (S.pts t).2 =
+      -((S.pts t).1.val : ℝ) * ((S.pts t).2.val : ℝ) := by
+  rcases t with ⟨m, hm⟩
+  induction m with
+  | zero =>
+    have h0 : (⟨0, hm⟩ : Fin (n + k + 1)) = 0 := rfl
+    rw [h0, S.start_eq]
+    simp [uPot, vPot]
+  | succ m ih =>
+    have hm' : m < n + k := by omega
+    have hprev := ih (by omega)
+    let tm : Fin (n + k) := ⟨m, hm'⟩
+    have hsucc : tm.succ = ⟨m + 1, hm⟩ := Fin.ext rfl
+    have hcast : tm.castSucc = ⟨m, by omega⟩ := Fin.ext rfl
+    have hstep := S.step tm
+    rw [← hsucc]
+    rw [← hcast] at hprev
+    rcases hstep with ⟨h1, h2⟩ | ⟨h1, h2⟩
+    · have hv : vPot S (S.pts tm.succ).2 = vPot S (S.pts tm.castSucc).2 := by
+        simp [vPot, h2]
+      have hu : uPot S (S.pts tm.succ).1 = uPot S (S.pts tm.castSucc).1 - ((S.pts tm.castSucc).2.val : ℝ) := by
+        unfold uPot
+        have hset : Finset.univ.filter (fun s : Fin (n + k) =>
+            (S.pts s.succ).1.val = (S.pts s.castSucc).1.val + 1 ∧ (S.pts s.castSucc).1.val < (S.pts tm.succ).1.val) =
+          insert tm (Finset.univ.filter (fun s : Fin (n + k) =>
+            (S.pts s.succ).1.val = (S.pts s.castSucc).1.val + 1 ∧ (S.pts s.castSucc).1.val < (S.pts tm.castSucc).1.val)) := by
+          ext s
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, h1]
+          constructor
+          · rintro ⟨hs1, hs2⟩
+            by_cases heq : (S.pts s.castSucc).1.val = (S.pts tm.castSucc).1.val
+            · left; exact xStep_unique S hs1 h1 heq
+            · right; exact ⟨hs1, by omega⟩
+          · rintro (rfl | ⟨hs1, hs2⟩)
+            · exact ⟨h1, Nat.lt_succ_self _⟩
+            · exact ⟨hs1, by omega⟩
+        rw [hset, Finset.sum_insert (by simp)]
+        ring
+      rw [hu, hv, h1, h2]
+      push_cast
+      linarith
+    · have hu : uPot S (S.pts tm.succ).1 = uPot S (S.pts tm.castSucc).1 := by
+        simp [uPot, h1]
+      have hv : vPot S (S.pts tm.succ).2 = vPot S (S.pts tm.castSucc).2 - ((S.pts tm.castSucc).1.val : ℝ) := by
+        unfold vPot
+        have hset : Finset.univ.filter (fun s : Fin (n + k) =>
+            (S.pts s.succ).2.val = (S.pts s.castSucc).2.val + 1 ∧ (S.pts s.castSucc).2.val < (S.pts tm.succ).2.val) =
+          insert tm (Finset.univ.filter (fun s : Fin (n + k) =>
+            (S.pts s.succ).2.val = (S.pts s.castSucc).2.val + 1 ∧ (S.pts s.castSucc).2.val < (S.pts tm.castSucc).2.val)) := by
+          ext s
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, h2]
+          constructor
+          · rintro ⟨hs1, hs2⟩
+            by_cases heq : (S.pts s.castSucc).2.val = (S.pts tm.castSucc).2.val
+            · left; exact yStep_unique S hs1 h2 heq
+            · right; exact ⟨hs1, by omega⟩
+          · rintro (rfl | ⟨hs1, hs2⟩)
+            · exact ⟨h2, Nat.lt_succ_self _⟩
+            · exact ⟨hs1, by omega⟩
+        rw [hset, Finset.sum_insert (by simp)]
+        ring
+      rw [hu, hv, h1, h2]
+      push_cast
       linarith
 
-def possible (r : κ → ι → ℤ) (z : ι → ℤ) : Prop :=
-  ∃ a : κ → ℝ, (∀ k, |a k| ≤ 1) ∧ ∀ j, 2 * (z j : ℝ) = ∑ k, a k * (r k j : ℝ)
+private lemma exists_fst_eq {n k : ℕ} (S : Staircase n k) (i : Fin (n + 1)) :
+    ∃ t : Fin (n + k + 1), (S.pts t).1 = i := by
+  rcases i with ⟨iv, hiv⟩
+  induction iv with
+  | zero =>
+    exact ⟨0, by rw [S.start_eq]; rfl⟩
+  | succ iv ih =>
+    obtain ⟨t, ht⟩ := ih (by omega)
+    have hlt : t.val < n + k := by
+      by_contra hge
+      have hteq : t = ⟨n + k, Nat.lt_succ_self _⟩ := Fin.ext (by dsimp only; omega)
+      rw [hteq, S.end_eq] at ht
+      have : n = iv := congrArg Fin.val ht
+      omega
+    have hne : (Finset.univ.filter (fun s : Fin (n + k + 1) => iv + 1 ≤ (S.pts s).1.val)).Nonempty := by
+      refine ⟨⟨n + k, Nat.lt_succ_self _⟩, ?_⟩
+      simp [S.end_eq]
+      omega
+    let s := (Finset.univ.filter (fun s : Fin (n + k + 1) => iv + 1 ≤ (S.pts s).1.val)).min' hne
+    have hs_mem : iv + 1 ≤ (S.pts s).1.val := (Finset.mem_filter.mp (Finset.min'_mem _ hne)).2
+    have hs_pos : 0 < s.val := by
+      by_contra h0
+      have : s = 0 := Fin.ext (by change s.val = 0; omega)
+      rw [this, S.start_eq] at hs_mem
+      simp at hs_mem
+    let sp : Fin (n + k) := ⟨s.val - 1, by omega⟩
+    have hsp_lt : sp.castSucc < s := by change s.val - 1 < s.val; omega
+    have hsp_not : ¬ (iv + 1 ≤ (S.pts sp.castSucc).1.val) := by
+      intro hmem
+      have hle := Finset.min'_le (Finset.univ.filter (fun s : Fin (n + k + 1) => iv + 1 ≤ (S.pts s).1.val))
+        sp.castSucc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hmem⟩)
+      exact not_lt.mpr hle hsp_lt
+    have hstep := S.step sp
+    have hsucc : sp.succ = s := Fin.ext (by simp [sp]; omega)
+    rw [hsucc] at hstep
+    refine ⟨s, Fin.ext ?_⟩
+    dsimp only
+    rcases hstep with ⟨h1, _⟩ | ⟨h1, _⟩ <;> omega
 
-omit [Fintype ι] in
-theorem possible_zero (r : κ → ι → ℤ) : possible r 0 :=
-  ⟨0,fun _ => by simp,fun _ => by simp⟩
-
-omit [Fintype ι] in
-theorem possible_next {r : κ → ι → ℤ} {z : ι → ℤ}
-    {p : κ → ℝ} (hp : ∀ k, 0 ≤ p k) (hs : ∑ k, p k = 1)
-    (hz : ∀ j, ∑ k, p k * (r k j : ℝ) = 0)
-    (he : possible r z) : ∃ i, possible r (z + r i) := by
-  classical
-  obtain ⟨a,ha,he⟩ := he
-  obtain ⟨i,t,ht⟩ := clock_step hp hs ha
-  refine ⟨i,fun k => a k - t * p k + (if k = i then 2 else 0), ht, fun j => ?_⟩
-  simp only [Pi.add_apply, Int.cast_add, add_mul, sub_mul, Finset.sum_add_distrib,
-    Finset.sum_sub_distrib, mul_assoc, ← Finset.mul_sum, hz, mul_zero, sub_zero, ← he,
-    ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, if_true]
-  ring
-
-theorem possible_bound {r : κ → ι → ℤ} {z : ι → ℤ}
-    (hk : Fintype.card κ ≤ Fintype.card ι + 1)
-    (hb : ∀ k j, |r k j| ≤ 1) (he : possible r z) (j : ι) :
-    |z j| ≤ (radius (Fintype.card ι) : ℤ) := by
-  obtain ⟨a,ha,he⟩ := he
-  have hs : |2 * (z j : ℝ)| ≤ (Fintype.card κ : ℝ) := by
-    rw [he]
-    apply (Finset.abs_sum_le_sum_abs _ _).trans
-    have hu (k : κ) (_ : k ∈ Finset.univ) : |a k * (r k j : ℝ)| ≤ 1 := by
-      rw [abs_mul]
-      have ht : |(r k j : ℝ)| ≤ 1 := by exact_mod_cast hb k j
-      exact mul_le_one₀ (ha k) (abs_nonneg _) ht
-    simpa using Finset.sum_le_card_nsmul _ _ _ hu
-  have hi : |2 * z j| ≤ (Fintype.card κ : ℤ) := by exact_mod_cast hs
-  rw [abs_mul, abs_of_pos (by norm_num : (0 : ℤ) < 2)] at hi
-  unfold radius
-  omega
-
-def decode (a : Table ι) (j : ι) : ℤ := (a j).val - (radius (Fintype.card ι) : ℤ)
-
-theorem represent {z : ι → ℤ} (h : ∀ j, |z j| ≤ (radius (Fintype.card ι) : ℤ)) :
-    ∃ a : Table ι, decode a = z := by
-  let c := radius (Fintype.card ι)
-  have h1 (j : ι) : 0 ≤ z j + c := by
-    obtain ⟨hl,_⟩ := abs_le.mp (h j)
+private lemma exists_yStep {n k : ℕ} (S : Staircase n k) (j : ℕ) (hj : j < k) :
+    ∃ t : Fin (n + k),
+      (S.pts t.succ).2.val = (S.pts t.castSucc).2.val + 1 ∧ (S.pts t.castSucc).2.val = j := by
+  have hne : (Finset.univ.filter (fun s : Fin (n + k + 1) => j + 1 ≤ (S.pts s).2.val)).Nonempty := by
+    refine ⟨⟨n + k, Nat.lt_succ_self _⟩, ?_⟩
+    simp [S.end_eq]
     omega
-  have h2 (j : ι) : (z j + c).toNat < 2 * c + 1 := by
-    obtain ⟨_,hu⟩ := abs_le.mp (h j)
-    omega
-  refine ⟨fun j => ⟨_, h2 j⟩, ?_⟩
-  funext j
-  exact (congrArg (fun v : ℤ => v - c) (Int.toNat_of_nonneg (h1 j))).trans (add_sub_cancel_right _ _)
-
-end
-
-/-! ## Acyclicity and strict separation -/
-
-noncomputable section
-variable {ι α : Type} [Fintype ι] [Fintype α]
-
-theorem graph_criterion (v : α → ι → ℤ) (hb : ∀ i j, |v i j| ≤ 1) :
-    acyclic v ↔ positiveWeights v := by
-  classical
-  refine ⟨fun hg => ?_, weights_acyclic⟩
-  by_contra hn
-  obtain ⟨κ,inst,i,p,hk,hp,hs,hz⟩ := small_dependence hn
-  let r : κ → ι → ℤ := fun k => v (i k)
-  have hr : ∀ k j, |r k j| ≤ 1 := fun _ _ => hb _ _
-  let S := Finset.univ.filter fun a : Table ι => possible r (decode a)
-  obtain ⟨a₀,h₀⟩ := represent (possible_bound hk hr (possible_zero r))
-  have hn' : S.Nonempty := ⟨a₀,Finset.mem_filter.mpr
-    ⟨Finset.mem_univ _, by rw [h₀]; exact possible_zero r⟩⟩
-  obtain ⟨a,ha,he⟩ := hg S hn'
-  obtain ⟨k,hnx⟩ := possible_next hp hs hz (Finset.mem_filter.mp ha).2
-  obtain ⟨b,hd⟩ := represent (possible_bound hk hr hnx)
-  have hm : b ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rwa [hd]⟩
-  apply he b hm (i k)
-  intro j
-  have hh := congrFun hd j
-  simp only [decode, Pi.add_apply] at hh
-  omega
-
-def value (r : ι → ℤ) := Fintype.linearCombination ℝ (vec r)
-
-theorem value_apply (r : ι → ℤ) (w : ι → ℝ) : value r w = cost w r := by
-  simp only [value, vec, cost, Fintype.linearCombination_apply, smul_eq_mul]
-
-theorem kernel_null {r : ι → ℤ} (hr : r ≠ 0) :
-    volume {w : ι → ℝ | cost w r = 0} = 0 := by
-  classical
-  have hn : LinearMap.ker (value r) ≠ ⊤ := by
-    intro h
-    apply hr
-    funext j
-    have hi : (Pi.single j 1 : ι → ℝ) ∈ LinearMap.ker (value r) := h.symm ▸ Submodule.mem_top
-    rw [LinearMap.mem_ker, value, Fintype.linearCombination_apply_single, one_smul] at hi
-    simpa [vec] using hi
-  simp_rw [← value_apply]
-  exact Measure.addHaar_submodule volume _ hn
-
-/-- Strict signs survive a perturbation that avoids all the finitely many
-zero hyperplanes, including tests that were initially ties. -/
-theorem perturb (v : α → ι → ℤ) (hn : ∀ i, v i ≠ 0) (w : ι → ℝ) :
-    ∃ w' : ι → ℝ, (∀ i, cost w' (v i) ≠ 0) ∧
-      (∀ i, 0 < cost w (v i) → 0 < cost w' (v i)) ∧
-      (∀ i, cost w (v i) < 0 → cost w' (v i) < 0) := by
-  let U := {z : ι → ℝ | ∀ i, cost w (v i) ≠ 0 → 0 < cost w (v i) * cost z (v i)}
-  have ho : IsOpen U := by
-    unfold U
-    rw [Set.ofPred_forall]
-    apply isOpen_iInter_of_finite
-    intro i
-    by_cases hi : cost w (v i) = 0
-    · simp [hi]
-    · simp only [hi, ne_eq, not_false_eq_true, true_implies]
-      exact isOpen_lt continuous_const (continuous_const.mul (show Continuous
-        (fun z => cost z (v i)) by simp_rw [← value_apply]; exact (value _).continuous_of_finiteDimensional))
-  have hu : 0 < volume U := ho.measure_pos volume ⟨w,fun _ hi => mul_self_pos.mpr hi⟩
-  have hbad : volume (⋃ i, {z | cost z (v i) = 0}) = 0 :=
-    measure_iUnion_null fun i => kernel_null (hn i)
-  have hsub : ¬ U ⊆ ⋃ i, {z | cost z (v i) = 0} :=
-    fun he => hu.ne' (measure_mono_null he hbad)
-  obtain ⟨w',hw,h'⟩ := Set.not_subset.mp hsub
-  refine ⟨w',fun i hi => h' (mem_iUnion.mpr ⟨i,hi⟩),fun i hi =>
-    pos_of_mul_pos_right (hw i hi.ne') hi.le, ?_⟩
-  intro i hi
-  exact lt_of_not_ge fun h => (hw i hi.ne).not_ge (mul_nonpos_of_nonpos_of_nonneg hi.le h)
-
-end
-
-/-! ## Spanning trees and binary cuts -/
-
-noncomputable section
-variable {n k : ℕ} {T : Cell n k} {f g : Edge n k → ℝ}
-
-theorem affine_iff (f : Edge n k → ℝ) :
-    affineValues f ↔ ∀ i j, f (i,j) = f (i,0) + f (0,j) - f (0,0) := by
-  constructor
-  · rintro ⟨u,v,h⟩ i j
-    simp only [h]
-    ring
-  · intro h
-    refine ⟨fun i => f (i,0), fun j => f (0,j) - f (0,0), fun e => ?_⟩
-    rw [← add_sub_assoc]
-    exact h _ _
-
-theorem affine_sub (hf : affineValues f) (hg : affineValues g) : affineValues (f - g) := by
-  rcases hf with ⟨u,v,he⟩
-  rcases hg with ⟨u',v',he'⟩
-  exact ⟨u-u',v-v',fun e => by simp only [Pi.sub_apply, he, he']; ring⟩
-
-theorem affine_agree (ht : full T) (hf : affineValues f) (hg : affineValues g)
-    (he : ∀ a ∈ T, f a = g a) : f = g := by
-  have h := ht (f-g) (affine_sub hf hg) (fun e h => sub_eq_zero.mpr (he _ h))
-  exact funext fun e => sub_eq_zero.mp (h e)
-
-theorem linked_iff : linked T ↔ full T := by
-  constructor
-  · rintro ht f ⟨a,b,he⟩ hf ⟨i,j⟩
-    let u := fun l => decide (a l = a i)
-    let v := fun l => decide (-b l = a i)
-    have hc (e : Edge n k) (hm : e ∈ T) : u e.1 = v e.2 := by
-      have h : a e.1 = -b e.2 := eq_neg_of_add_eq_zero_left ((he e).symm.trans (hf e hm))
-      simp only [u,v,h]
-    have hh := ht u v hc i j
-    have hh' : -b j = a i := by simpa [u,v] using hh.symm
-    rw [he]
-    exact eq_neg_iff_add_eq_zero.mp hh'.symm
-  · intro ht u v h i j
-    let a (i : Fin (n+1)) : ℝ := if u i then 1 else 0
-    let b (j : Fin (k+1)) : ℝ := if v j then 1 else 0
-    have he := ht (fun e => a e.1 + -b e.2) ⟨a,-b,fun _ => rfl⟩
-      (fun e hm => by simp [a,b,h e hm]) (i,j)
-    cases hu : u i <;> cases hv : v j <;> simp_all only [a,b,Bool.false_eq_true,
-      if_false, if_true, neg_zero, add_zero, zero_add, one_ne_zero, neg_eq_zero]
-
-theorem tree_iff : tree T ↔ full T ∧ ∀ e ∈ T, ¬ full (T.erase e) := by
-  simp only [tree, linked_iff]
-
-theorem full_mono {U : Cell n k} (ht : full T) (h : T ⊆ U) : full U :=
-  fun f hf he => ht f hf (fun a ha => he a (h ha))
-
-theorem contains_tree (ht : full T) : ∃ U ⊆ T, tree U := by
-  induction T using Finset.strongInductionOn with
-  | _ T ih =>
-    by_cases h : ∀ e ∈ T, ¬ full (T.erase e)
-    · exact ⟨T,Finset.Subset.refl _,tree_iff.mpr ⟨ht,h⟩⟩
-    push Not at h
-    obtain ⟨e,he,ht'⟩ := h
-    obtain ⟨U,hu,hU⟩ := ih _ (Finset.erase_ssubset he) ht'
-    exact ⟨U,hu.trans (Finset.erase_subset _ _), hU⟩
-
-theorem tree_minimal {U : Cell n k} (ht : tree T) (hu : full U) (hs : U ⊆ T) : T = U := by
-  apply Finset.Subset.antisymm _ hs
-  intro e he
-  by_contra hn
-  apply (tree_iff.mp ht).2 e he
-  apply full_mono hu
-  intro a ha
-  exact Finset.mem_erase.mpr ⟨fun h => hn (h ▸ ha), hs ha⟩
-
-def leftSide (T : Cell n k) (f : Edge n k) (i : Fin (n+1)) :=
-  ∀ (u : Fin (n+1) → Bool) (v : Fin (k+1) → Bool),
-    (∀ a ∈ T.erase f, u a.1 = v a.2) → u i = u f.1
-
-def rightSide (T : Cell n k) (f : Edge n k) (j : Fin (k+1)) :=
-  ∀ (u : Fin (n+1) → Bool) (v : Fin (k+1) → Bool),
-    (∀ a ∈ T.erase f, u a.1 = v a.2) → v j = u f.1
-
-theorem cut_affine (T : Cell n k) (f : Edge n k) :
-    affineValues (fun e => (cut T f e : ℝ)) := by
-  classical
-  refine ⟨fun i => if leftSide T f i then 1 else 0,
-    fun j => -(if rightSide T f j then 1 else 0), fun e => ?_⟩
-  dsimp only
-  unfold cut leftSide rightSide
-  split_ifs <;> norm_num
-
-theorem cut_self (ht : tree T) {f : Edge n k} (hf : f ∈ T) : cut T f f = 1 := by
-  have hn : ¬ rightSide T f f.2 := by
-    intro h
-    apply ht.2 f hf
-    intro u v hu
-    apply ht.1 u v
-    intro a ha
-    by_cases he : a = f
-    · subst a
-      exact (h u v hu).symm
-    · exact hu _ (Finset.mem_erase.mpr ⟨he,ha⟩)
-  unfold rightSide at hn
-  rw [cut, if_neg hn, if_pos (by intros; rfl), sub_zero]
-
-theorem cut_other {f e : Edge n k} (he : e ∈ T) (hne : e ≠ f) : cut T f e = 0 := by
-  have h : leftSide T f e.1 ↔ rightSide T f e.2 := by
-    constructor
-    · exact fun hl u v hu => (hu e (Finset.mem_erase.mpr ⟨hne,he⟩)).symm.trans (hl u v hu)
-    · exact fun hr u v hu => (hu e (Finset.mem_erase.mpr ⟨hne,he⟩)).trans (hr u v hu)
-  unfold leftSide rightSide at h
-  unfold cut
-  simp only [h, sub_self]
-
-end
-
-/-! ## Interpolation gaps and lower faces -/
-
-noncomputable section
-variable {n k : ℕ} {T U : Cell n k} {w : Edge n k → ℝ} {F : Family n k}
-
-/-- Interpolation needs only the two-valued label tests of each deleted edge. -/
-def interp (T : Cell n k) (w : Edge n k → ℝ) (e : Edge n k) : ℝ :=
-  ∑ f ∈ T, w f * (cut T f e : ℝ)
-
-theorem interp_affine (T : Cell n k) (w : Edge n k → ℝ) : affineValues (interp T w) := by
-  apply (affine_iff _).mpr
-  intro i j
-  simp only [interp, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun f _ => ?_
-  rw [← mul_add, ← mul_sub]
-  exact congrArg (w f * ·) ((affine_iff _).mp (cut_affine T f) i j)
-
-theorem interp_on (ht : tree T) {e : Edge n k} (he : e ∈ T) : interp T w e = w e := by
-  unfold interp
-  rw [Finset.sum_eq_single_of_mem e he, cut_self ht he, Int.cast_one, mul_one]
-  exact fun f _ hne => by rw [cut_other he (Ne.symm hne), Int.cast_zero, mul_zero]
-
-def gap (T : Cell n k) (e : Edge n k) (w : Edge n k → ℝ) : ℝ :=
-  w e - interp T w e
-
-theorem lower_on_tree (ht : tree T) (hs : T ⊆ U) (hu : lowerCell w U) :
-    (∀ e, 0 ≤ gap T e w) ∧ ∀ e, e ∈ U ↔ gap T e w = 0 := by
-  obtain ⟨f,hf,hle,he⟩ := hu
-  have h : f = interp T w := affine_agree (tree_iff.mp ht).1 hf (interp_affine _ _)
-    (fun e hm => ((he e).mp (hs hm)).trans (interp_on ht hm).symm)
-  subst f
-  exact ⟨fun e => sub_nonneg.mpr (hle _), fun e =>
-    (he e).trans (eq_comm.trans sub_eq_zero.symm)⟩
-
-theorem lower_tree (ht : tree T) : lowerCell w T ↔ ∀ e ∉ T, 0 < gap T e w := by
-  constructor
-  · intro hu e he
-    obtain ⟨h,h'⟩ := lower_on_tree ht (Finset.Subset.refl _) hu
-    exact lt_of_le_of_ne (h e) fun heq => he ((h' e).mpr heq.symm)
-  · intro hg
-    refine ⟨interp T w,interp_affine _ _,fun e => ?_,fun e => ?_⟩
-    · by_cases h : e ∈ T
-      · exact (interp_on ht h).le
-      · exact (sub_pos.mp (hg e h)).le
-    · refine ⟨fun he => interp_on ht he, fun he => ?_⟩
-      by_contra hn
-      exact (sub_pos.mp (hg e hn)).ne he
-
-/-- A missing tree needs a strictly negative gap, even when some other
-circuit evaluations vanish for the original heights. -/
-theorem missing_tree (hF : ∀ U, U ∈ F ↔ full U ∧ lowerCell w U)
-    (hmin : ∀ U ∈ F, ∀ e ∈ U, ¬ full (U.erase e))
-    (ht : tree T) (hn : T ∉ F) : ∃ e ∉ T, gap T e w < 0 := by
-  by_contra! h
-  let U := Finset.univ.filter fun e => interp T w e = w e
-  have hsub : T ⊆ U := fun e he => Finset.mem_filter.mpr
-    ⟨Finset.mem_univ _,interp_on ht he⟩
-  have hu : U ∈ F := by
-    refine (hF _).mpr ⟨full_mono (tree_iff.mp ht).1 hsub,
-      interp T w,interp_affine _ _,fun e => ?_,fun e => by simp [U]⟩
-    by_cases he : e ∈ T
-    · exact (interp_on ht he).le
-    · exact sub_nonneg.mp (h e he)
-  have hU := tree_iff.mpr ⟨((hF _).mp hu).1, hmin U hu⟩
-  exact hn (tree_minimal hU (tree_iff.mp ht).1 hsub ▸ hu)
-
-/-- Nonvanishing on every tree gap makes all full lower faces simplices. -/
-theorem generic_lower (hg : ∀ T : Cell n k, tree T → ∀ e ∉ T, gap T e w ≠ 0)
-    (hu : full U) (hl : lowerCell w U) : tree U := by
-  obtain ⟨T,hs,ht⟩ := contains_tree hu
-  have he : U = T := by
-    apply Finset.Subset.antisymm _ hs
-    intro e hm
-    by_contra hn
-    exact hg T ht e hn (((lower_on_tree ht hs hl).2 e).mp hm)
-  exact he.symm ▸ ht
-
-end
-
-/-! ## Removing boundary heights -/
-
-noncomputable section
-variable {n k : ℕ} {T : Cell n k} {e : Edge n k}
-
-def border (w : Edge n k → ℝ) (e : Edge n k) : ℝ :=
-  w (e.1,0) + w (0,e.2) - w (0,0)
-
-theorem affine_border (w : Edge n k → ℝ) : affineValues (border w) :=
-  ⟨fun i => w (i,0), fun j => w (0,j) - w (0,0), fun _ => add_sub_assoc _ _ _⟩
-
-def resid (w : Edge n k → ℝ) := w - border w
-def normBlock (w : Edge n k → ℝ) (q : Rect n k) := resid w (corner q)
-def pad (z : Rect n k → ℝ) (f : Edge n k) : ℝ :=
-  Fin.cases 0 (fun i => Fin.cases 0 (fun j => z (i,j)) f.2) f.1
-
-theorem norm_pad (z : Rect n k → ℝ) : normBlock (pad z) = z := by
-  funext q
-  simp [normBlock, pad, resid, border, corner]
-
-theorem gap_resid (ht : tree T) (w : Edge n k → ℝ) (e : Edge n k) :
-    gap T e (resid w) = gap T e w := by
-  have h : interp T (resid w) = interp T w - border w := by
-    refine affine_agree (tree_iff.mp ht).1 (interp_affine _ _)
-      (affine_sub (interp_affine _ _) (affine_border _)) ?_
-    intro a ha
-    rw [interp_on ht ha, Pi.sub_apply, interp_on ht ha]
-    rfl
-  unfold gap
-  rw [h, Pi.sub_apply]
-  simp [resid]
-
-theorem sum_corner (w : Edge n k → ℝ) (d : Edge n k → ℝ) :
-    (∑ f, resid w f * d f) = ∑ q, normBlock w q * d (corner q) := by
-  have hrow (j) : resid w (0,j) = 0 := by simp [resid,border]
-  have hcol (i) : resid w (i,0) = 0 := by simp [resid,border]
-  simp [Fintype.sum_prod_type, Fin.sum_univ_succ, hrow, hcol, normBlock, corner]
-
-def coeff (T : Cell n k) (e f : Edge n k) : ℤ :=
-  (if f = e then 1 else 0) - (if f ∈ T then cut T f e else 0)
-
-theorem cost_all (T : Cell n k) (e : Edge n k) (w : Edge n k → ℝ) :
-    (∑ f, w f * (coeff T e f : ℝ)) = gap T e w := by
-  calc
-    _ = ∑ f, ((if f = e then w f else 0) -
-        (if f ∈ T then w f * (cut T f e : ℝ) else 0)) := by
-      refine Finset.sum_congr rfl fun f _ => ?_
-      unfold coeff
-      split_ifs <;> simp [mul_sub]
-    _ = gap T e w := by simp [Finset.sum_sub_distrib, gap, interp]
-
-/-- Removing the two boundary lines leaves precisely nk free coordinates.
-Their pairing with the integral cut vector is the interpolation error. -/
-theorem cost_move (ht : tree T) (e : Edge n k) (w : Edge n k → ℝ) :
-    cost (normBlock w) (move T e) = gap T e w := by
-  exact ((sum_corner w (fun a => (coeff T e a : ℝ))).symm.trans
-    (cost_all T e (resid w))).trans (gap_resid ht w e)
-
-theorem move_ne (ht : tree T) (he : e ∉ T) : move T e ≠ 0 := by
-  let w : Edge n k → ℝ := fun f => if f = e then 1 else 0
-  have hz : interp T w e = 0 := by
-    refine Finset.sum_eq_zero fun f hf => ?_
-    have hn : f ≠ e := fun h => he (h ▸ hf)
-    simp [w, hn]
-  intro h
-  have hh := cost_move ht e w
-  simp [h, cost, gap, hz, w] at hh
-
-theorem move_small (he : e ∉ T) (q : Rect n k) : |move T e q| ≤ 1 := by
-  by_cases h : corner q = e
-  · simp [move, h, he]
-  · simp only [move, if_neg h, zero_sub, abs_neg]
-    split_ifs
-    · unfold cut
-      split_ifs <;> norm_num
-    · norm_num
-
-theorem mem_tests (r : Rect n k → ℤ) :
-    r ∈ tests n k ↔ ∃ T, tree T ∧ ∃ e ∉ T, move T e = r := by
-  simp [tests]
-
-theorem test_ne (r : Test n k) : r.val ≠ 0 := by
-  obtain ⟨T,ht,e,he,h⟩ := (mem_tests _).mp r.property
-  exact h ▸ move_ne ht he
-
-theorem signed_small (b : Orientation n k) (r : Test n k) (q : Rect n k) :
-    |signed b r q| ≤ 1 := by
-  obtain ⟨T,_,e,he,h⟩ := (mem_tests _).mp r.property
-  unfold signed
-  split_ifs <;> simpa only [Pi.neg_apply, abs_neg, ← h] using move_small he q
-
-end
-
-/-! ## Realizing the enumerated families -/
-
-noncomputable section
-variable {n k : ℕ} {T : Cell n k} {e : Edge n k}
-  {b : Orientation n k} {z : Rect n k → ℝ}
-
-def matchesSigns (b : Orientation n k) (z : Rect n k → ℝ) :=
-  ∀ r, 0 < cost z (signed b r)
-
-theorem sign_iff (h : matchesSigns b z) (r : Test n k) :
-    r ∈ b ↔ 0 < cost z r.val := by
-  have hh := h r
-  by_cases hr : r ∈ b
-  · rw [signed, if_pos hr] at hh
-    exact iff_of_true hr hh
-  · rw [signed, if_neg hr, cost_neg, neg_pos] at hh
-    exact iff_of_false hr hh.not_gt
-
-theorem sign_ne (h : matchesSigns b z) (r : Test n k) : cost z r.val ≠ 0 := by
-  have hh := h r
-  intro hz
-  unfold signed at hh
-  split_ifs at hh <;> simp [cost_neg,hz] at hh
-
-def asTest (ht : tree T) (he : e ∉ T) : Test n k :=
-  ⟨move T e,(mem_tests _).mpr ⟨T,ht,e,he,rfl⟩⟩
-
-theorem generated_iff (h : matchesSigns b z) :
-    T ∈ generated b ↔ tree T ∧ ∀ e ∉ T, 0 < cost z (move T e) := by
-  simp only [generated, Finset.mem_filter, Finset.mem_univ, true_and]
-  refine and_congr_right fun ht => ?_
-  refine forall_congr' fun e => forall_congr' fun he => ?_
-  rw [← show asTest ht he ∈ b ↔ 0 < cost z (move T e) from sign_iff h (asTest ht he)]
-  constructor
-  · intro hm
-    obtain ⟨r,hr,heq⟩ := Finset.mem_image.mp hm
-    have heq' : r = asTest ht he := Subtype.ext heq
-    exact heq' ▸ hr
-  · exact fun hm => Finset.mem_image.mpr ⟨asTest ht he,hm,rfl⟩
-
-theorem strict_signs (h : ∀ r : Test n k, cost z r.val ≠ 0) :
-    ∃ b, matchesSigns b z := by
-  let b := Finset.univ.filter (fun r : Test n k => 0 < cost z r.val)
-  refine ⟨b, fun r => ?_⟩
-  have he : r ∈ b ↔ 0 < cost z r.val := by simp [b]
-  by_cases hr : r ∈ b
-  · rw [signed, if_pos hr]
-    exact he.mp hr
-  · rw [signed, if_neg hr, cost_neg, neg_pos]
-    exact lt_of_le_of_ne (le_of_not_gt (mt he.mpr hr)) (h r)
-
-/-- Every regular family survives generic perturbation. -/
-theorem regular_mem {F : Family n k} (h : regular F) : F ∈ enumeration n k := by
-  obtain ⟨w,hF,hmin⟩ := h
-  obtain ⟨z,hz,hp,hn⟩ := perturb (fun r : Test n k => r.val) test_ne (normBlock w)
-  obtain ⟨b,hb⟩ := strict_signs hz
-  refine Finset.mem_image.mpr ⟨b, Finset.mem_filter.mpr
-    ⟨Finset.mem_univ _,weights_acyclic ⟨z,hb⟩⟩, ?_⟩
-  ext T
-  rw [generated_iff hb]
-  constructor
-  · rintro ⟨ht,he⟩
-    by_contra hm
-    obtain ⟨e,het,hg⟩ := missing_tree hF hmin ht hm
-    rw [← cost_move ht] at hg
-    exact (he e het).not_gt (hn (asTest ht het) hg)
-  · intro hm
-    obtain ⟨hu,hl⟩ := (hF T).mp hm
-    have ht := tree_iff.mpr ⟨hu,hmin T hm⟩
-    refine ⟨ht,fun e he => hp (asTest ht he) ?_⟩
-    change 0 < cost (normBlock w) (move T e)
-    rw [cost_move ht]
-    exact (lower_tree ht).mp hl e he
-
-theorem mem_regular {F : Family n k} (hm : F ∈ enumeration n k) : regular F := by
-  obtain ⟨b,hb,rfl⟩ := Finset.mem_image.mp hm
-  obtain ⟨z,hz⟩ := (graph_criterion (signed b) (signed_small b)).mp (Finset.mem_filter.mp hb).2
-  have he (T : Cell n k) (ht : tree T) (e : Edge n k) :
-      gap T e (pad z) = cost z (move T e) := by rw [← cost_move ht, norm_pad]
-  have hn : ∀ T : Cell n k, tree T → ∀ e ∉ T, gap T e (pad z) ≠ 0 := by
-    intro T ht e h
-    rw [he T ht e]
-    exact sign_ne hz (asTest ht h)
-  refine ⟨pad z,fun T => ?_, fun T ht => (tree_iff.mp ((generated_iff hz).mp ht).1).2⟩
-  rw [generated_iff hz]
-  constructor
-  · rintro ⟨ht,hg⟩
-    refine ⟨(tree_iff.mp ht).1,(lower_tree ht).mpr fun e hm => ?_⟩
-    rw [he T ht]
-    exact hg e hm
-  · rintro ⟨hu,hl⟩
-    have ht := generic_lower hn hu hl
-    refine ⟨ht,fun e h => ?_⟩
-    rw [← he T ht]
-    exact (lower_tree ht).mp hl e h
-
-end
-
-/-! ## The counting bound -/
-
-noncomputable section
-variable {n k : ℕ}
-
-def patterns (n k : ℕ) :=
-  Finset.univ.filter fun b : Orientation n k => acyclic (signed b)
-
-theorem pair_vec (z : Rect n k → ℝ) (r : Test n k) :
-    Fintype.linearCombination ℝ z (vec r.val) = cost z r.val := by
-  simp only [Fintype.linearCombination_apply, vec, smul_eq_mul, cost, mul_comm]
-
-/-- On a shattered subset, choose an orientation according to signs of
-putative dependence coefficients. The dot product would be strictly positive. -/
-theorem independent_shattered {S : Finset (Test n k)}
-    (h : (patterns n k).Shatters S) :
-    LinearIndependent ℝ (fun r : ↥S => vec r.val.val) := by
-  apply Fintype.linearIndependent_iff.mpr
-  intro g hg i
-  by_contra hi
-  let t := (Finset.univ.filter fun r : ↥S => 0 < g r).image Subtype.val
-  have hs : t ⊆ S := by
-    intro a ha
-    obtain ⟨r,_,rfl⟩ := Finset.mem_image.mp ha
-    exact r.property
-  obtain ⟨b,hb,ht⟩ := h hs
-  obtain ⟨z,hz⟩ := (graph_criterion (signed b) (signed_small b)).mp (Finset.mem_filter.mp hb).2
-  have hb' (r : ↥S) : r.val ∈ b ↔ 0 < g r := by
-    have he : r.val ∈ b ↔ r.val ∈ t := by rw [← ht]; simp [r.property]
-    rw [he]
-    constructor
-    · intro hm
-      obtain ⟨r',hr',h'⟩ := Finset.mem_image.mp hm
-      have hr : r' = r := Subtype.ext h'
-      exact hr ▸ (Finset.mem_filter.mp hr').2
-    · exact fun hm => Finset.mem_image.mpr ⟨r,Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _,hm⟩,rfl⟩
-  have hp (r : ↥S) (hr : g r ≠ 0) : 0 < g r * cost z r.val.val := by
-    rcases lt_or_gt_of_ne hr with hr | hr
-    · have hn := hz r.val
-      rw [signed,if_neg (mt (hb' r).mp hr.not_gt),cost_neg,neg_pos] at hn
-      exact mul_pos_of_neg_of_neg hr hn
-    · exact mul_pos hr ((sign_iff hz r.val).mp ((hb' r).mpr hr))
-  have hh : 0 < ∑ r : ↥S, g r * cost z r.val.val := by
-    refine Finset.sum_pos' (fun r _ => ?_) ⟨i,Finset.mem_univ _,hp i hi⟩
-    by_cases hr : g r = 0
-    · simp [hr]
-    · exact (hp r hr).le
-  have he := congrArg (Fintype.linearCombination ℝ z) hg
-  simp only [map_sum, map_smul, pair_vec, smul_eq_mul, map_zero] at he
-  exact hh.ne' he
-
-theorem enumeration_card (n k : ℕ) :
-    (enumeration n k).card ≤
-      ∑ i ∈ Finset.Iic (n*k), (tests n k).card.choose i := by
-  have hv : (patterns n k).vcDim ≤ n*k := by
-    refine Finset.sup_le fun s hs => ?_
-    have h := (independent_shattered (Finset.mem_shatterer.mp hs)).fintype_card_le_finrank
-    simpa [Module.finrank_pi, Rect] using h
-  calc
-    _ ≤ (patterns n k).card := Finset.card_image_le
-    _ ≤ (patterns n k).shatterer.card := Finset.card_le_card_shatterer _
-    _ ≤ ∑ i ∈ Finset.Iic (patterns n k).vcDim, (Fintype.card (Test n k)).choose i :=
-      Finset.card_shatterer_le_sum_vcDim
-    _ ≤ _ := by
-      rw [show Fintype.card (Test n k) = (tests n k).card from Fintype.card_coe _]
-      exact Finset.sum_le_sum_of_subset (Finset.Iic_subset_Iic.mpr hv)
-
-end
-end ProductTrees
-
-open ProductTrees
+  let s := (Finset.univ.filter (fun s : Fin (n + k + 1) => j + 1 ≤ (S.pts s).2.val)).min' hne
+  have hs_mem : j + 1 ≤ (S.pts s).2.val := (Finset.mem_filter.mp (Finset.min'_mem _ hne)).2
+  have hs_pos : 0 < s.val := by
+    by_contra h0
+    have : s = 0 := Fin.ext (by change s.val = 0; omega)
+    rw [this, S.start_eq] at hs_mem
+    simp at hs_mem
+  let sp : Fin (n + k) := ⟨s.val - 1, by omega⟩
+  have hsp_lt : sp.castSucc < s := by change s.val - 1 < s.val; omega
+  have hsp_not : ¬ (j + 1 ≤ (S.pts sp.castSucc).2.val) := by
+    intro hmem
+    have hle := Finset.min'_le (Finset.univ.filter (fun s : Fin (n + k + 1) => j + 1 ≤ (S.pts s).2.val))
+      sp.castSucc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hmem⟩)
+    exact not_lt.mpr hle hsp_lt
+  have hstep := S.step sp
+  have hsucc : sp.succ = s := Fin.ext (by simp [sp]; omega)
+  rw [← hsucc] at hs_mem
+  refine ⟨sp, ?_, ?_⟩
+  · rcases hstep with ⟨_, h2⟩ | ⟨_, h2⟩ <;> omega
+  · rcases hstep with ⟨_, h2⟩ | ⟨_, h2⟩ <;> omega
+
+private lemma yStep_filter_card {n k : ℕ} (S : Staircase n k) (a b : ℕ) (hab : a ≤ b) (hb : b ≤ k) :
+    (Finset.univ.filter (fun t : Fin (n + k) =>
+      (S.pts t.succ).2.val = (S.pts t.castSucc).2.val + 1 ∧
+      a ≤ (S.pts t.castSucc).2.val ∧ (S.pts t.castSucc).2.val < b)).card = b - a := by
+  induction b with
+  | zero =>
+    have ha : a = 0 := by omega
+    subst ha; simp
+  | succ b ih =>
+    by_cases hlt : a ≤ b
+    · obtain ⟨t, ht1, ht2⟩ := exists_yStep S b (by omega)
+      have hset : Finset.univ.filter (fun s : Fin (n + k) =>
+          (S.pts s.succ).2.val = (S.pts s.castSucc).2.val + 1 ∧
+          a ≤ (S.pts s.castSucc).2.val ∧ (S.pts s.castSucc).2.val < b + 1) =
+        insert t (Finset.univ.filter (fun s : Fin (n + k) =>
+          (S.pts s.succ).2.val = (S.pts s.castSucc).2.val + 1 ∧
+          a ≤ (S.pts s.castSucc).2.val ∧ (S.pts s.castSucc).2.val < b)) := by
+        ext s
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
+        constructor
+        · rintro ⟨hs1, hs2, hs3⟩
+          by_cases heq : (S.pts s.castSucc).2.val = b
+          · left; exact yStep_unique S hs1 ht1 (heq.trans ht2.symm)
+          · right; exact ⟨hs1, hs2, by omega⟩
+        · rintro (rfl | ⟨hs1, hs2, hs3⟩)
+          · exact ⟨ht1, by omega, by omega⟩
+          · exact ⟨hs1, hs2, by omega⟩
+      rw [hset, Finset.card_insert_of_notMem (by simp [ht2]), ih hlt (by omega)]
+      omega
+    · have ha : a = b + 1 := by omega
+      subst ha
+      have hemp : Finset.univ.filter (fun s : Fin (n + k) =>
+          (S.pts s.succ).2.val = (S.pts s.castSucc).2.val + 1 ∧
+          b + 1 ≤ (S.pts s.castSucc).2.val ∧ (S.pts s.castSucc).2.val < b + 1) = ∅ := by
+        ext s; simp
+      rw [hemp]; simp
+
+private lemma staircase_regular {n k : ℕ} (S : Staircase n k) :
+    IsRegularFace (fun p => -((p.1.val : ℝ) * (p.2.val : ℝ))) S := by
+  refine ⟨uPot S, vPot S, ?_, ?_⟩
+  · rintro p ⟨t, rfl⟩
+    simpa [neg_mul] using pot_eq_on_staircase S t
+  · rintro ⟨i, j⟩ hnot
+    have hne : (Finset.univ.filter (fun t : Fin (n + k + 1) => (S.pts t).1 = i)).Nonempty := by
+      obtain ⟨t, ht⟩ := exists_fst_eq S i
+      exact ⟨t, by simp [ht]⟩
+    let Fi := Finset.univ.filter (fun t : Fin (n + k + 1) => (S.pts t).1 = i)
+    let tmin := Fi.min' hne
+    let tmax := Fi.max' hne
+    have htmin_fst : (S.pts tmin).1 = i := (Finset.mem_filter.mp (Finset.min'_mem Fi hne)).2
+    have htmax_fst : (S.pts tmax).1 = i := (Finset.mem_filter.mp (Finset.max'_mem Fi hne)).2
+    have hcases : j.val < (S.pts tmin).2.val ∨ (S.pts tmax).2.val < j.val := by
+      by_contra hmid
+      push_neg at hmid
+      have hne2 : (Finset.univ.filter (fun t : Fin (n + k + 1) =>
+          tmin ≤ t ∧ t ≤ tmax ∧ j.val ≤ (S.pts t).2.val)).Nonempty := by
+        refine ⟨tmax, Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.min'_le Fi tmax (Finset.max'_mem Fi hne), le_rfl, hmid.2⟩⟩
+      let s := (Finset.univ.filter (fun t : Fin (n + k + 1) =>
+          tmin ≤ t ∧ t ≤ tmax ∧ j.val ≤ (S.pts t).2.val)).min' hne2
+      have hs : tmin ≤ s ∧ s ≤ tmax ∧ j.val ≤ (S.pts s).2.val :=
+        (Finset.mem_filter.mp (Finset.min'_mem _ hne2)).2
+      have hs_fst : (S.pts s).1 = i := by
+        have h1 := pts_fst_mono S hs.1
+        have h2 := pts_fst_mono S hs.2.1
+        rw [htmin_fst] at h1; rw [htmax_fst] at h2
+        exact Fin.ext (le_antisymm h2 h1)
+      have hs_snd : (S.pts s).2 = j := by
+        by_cases heq : s = tmin
+        · rw [heq] at hs ⊢; exact Fin.ext (le_antisymm hmid.1 hs.2.2)
+        · have hs_gt : tmin < s := lt_of_le_of_ne hs.1 (Ne.symm heq)
+          let sp : Fin (n + k) := ⟨s.val - 1, by omega⟩
+          have hsp_ge : tmin ≤ sp.castSucc := by change tmin.val ≤ s.val - 1; omega
+          have hsp_le : sp.castSucc ≤ tmax := le_trans (by change s.val - 1 ≤ s.val; omega) hs.2.1
+          have hsp_lt : sp.castSucc < s := by change s.val - 1 < s.val; omega
+          have hsp_not : ¬ (j.val ≤ (S.pts sp.castSucc).2.val) := by
+            intro hge
+            have hle := Finset.min'_le (Finset.univ.filter (fun t : Fin (n + k + 1) =>
+              tmin ≤ t ∧ t ≤ tmax ∧ j.val ≤ (S.pts t).2.val)) sp.castSucc
+              (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hsp_ge, hsp_le, hge⟩)
+            exact not_lt.mpr hle hsp_lt
+          have hstep := S.step sp
+          have hsucc : sp.succ = s := Fin.ext (by simp [sp]; omega)
+          rw [hsucc] at hstep
+          exact Fin.ext (by rcases hstep with ⟨_, h2⟩ | ⟨_, h2⟩ <;> omega)
+      exact hnot ⟨s, Prod.ext hs_fst hs_snd⟩
+    rcases hcases with hlt | hgt
+    · have hon := pot_eq_on_staircase S tmin
+      rw [htmin_fst] at hon
+      let A := Finset.univ.filter (fun t : Fin (n + k) =>
+        (S.pts t.succ).2.val = (S.pts t.castSucc).2.val + 1 ∧ (S.pts t.castSucc).2.val < j.val)
+      let B := Finset.univ.filter (fun t : Fin (n + k) =>
+        (S.pts t.succ).2.val = (S.pts t.castSucc).2.val + 1 ∧ (S.pts t.castSucc).2.val < (S.pts tmin).2.val)
+      let D := Finset.univ.filter (fun t : Fin (n + k) =>
+        (S.pts t.succ).2.val = (S.pts t.castSucc).2.val + 1 ∧
+        j.val ≤ (S.pts t.castSucc).2.val ∧ (S.pts t.castSucc).2.val < (S.pts tmin).2.val)
+      have hB : B = A ∪ D := by
+        ext t; simp only [A, B, D, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
+        omega
+      have hdisj : Disjoint A D := by
+        rw [Finset.disjoint_left]; intro t ht1 ht2
+        simp only [A, D, Finset.mem_filter, Finset.mem_univ, true_and] at ht1 ht2
+        omega
+      have hv_diff : vPot S (S.pts tmin).2 = vPot S j - ∑ t ∈ D, ((S.pts t.castSucc).1.val : ℝ) := by
+        unfold vPot
+        change - ∑ t ∈ B, ((S.pts t.castSucc).1.val : ℝ) =
+          - ∑ t ∈ A, ((S.pts t.castSucc).1.val : ℝ) - ∑ t ∈ D, ((S.pts t.castSucc).1.val : ℝ)
+        rw [hB, Finset.sum_union hdisj]; ring
+      have hD_card : D.card = (S.pts tmin).2.val - j.val :=
+        yStep_filter_card S j.val (S.pts tmin).2.val hlt.le (Nat.le_of_lt_succ (S.pts tmin).2.isLt)
+      have hD_ne : D.Nonempty := Finset.card_pos.mp (by omega)
+      have hsum_lt : ∑ t ∈ D, ((S.pts t.castSucc).1.val : ℝ) < ∑ _t ∈ D, (i.val : ℝ) := by
+        apply Finset.sum_lt_sum_of_nonempty hD_ne
+        intro t ht
+        simp only [D, Finset.mem_filter, Finset.mem_univ, true_and] at ht
+        have ht_lt : t.castSucc < tmin := by
+          by_contra hge
+          have hm := pts_snd_mono S (not_lt.mp hge)
+          omega
+        have hfst_lt : (S.pts t.castSucc).1.val < i.val := by
+          have hle := pts_fst_mono S ht_lt.le
+          rw [htmin_fst] at hle
+          have hne_i : (S.pts t.castSucc).1 ≠ i := by
+            intro heq
+            have := Finset.min'_le Fi t.castSucc (by simp [Fi, heq])
+            exact not_lt.mpr this ht_lt
+          have : (S.pts t.castSucc).1.val ≠ i.val := fun h => hne_i (Fin.ext h)
+          omega
+        exact_mod_cast hfst_lt
+      rw [Finset.sum_const, nsmul_eq_mul, hD_card, Nat.cast_sub hlt.le] at hsum_lt
+      linarith
+    · have hon := pot_eq_on_staircase S tmax
+      rw [htmax_fst] at hon
+      let A := Finset.univ.filter (fun t : Fin (n + k) =>
+        (S.pts t.succ).2.val = (S.pts t.castSucc).2.val + 1 ∧ (S.pts t.castSucc).2.val < (S.pts tmax).2.val)
+      let B := Finset.univ.filter (fun t : Fin (n + k) =>
+        (S.pts t.succ).2.val = (S.pts t.castSucc).2.val + 1 ∧ (S.pts t.castSucc).2.val < j.val)
+      let D := Finset.univ.filter (fun t : Fin (n + k) =>
+        (S.pts t.succ).2.val = (S.pts t.castSucc).2.val + 1 ∧
+        (S.pts tmax).2.val ≤ (S.pts t.castSucc).2.val ∧ (S.pts t.castSucc).2.val < j.val)
+      have hB : B = A ∪ D := by
+        ext t; simp only [A, B, D, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
+        omega
+      have hdisj : Disjoint A D := by
+        rw [Finset.disjoint_left]; intro t ht1 ht2
+        simp only [A, D, Finset.mem_filter, Finset.mem_univ, true_and] at ht1 ht2
+        omega
+      have hv_diff : vPot S j = vPot S (S.pts tmax).2 - ∑ t ∈ D, ((S.pts t.castSucc).1.val : ℝ) := by
+        unfold vPot
+        change - ∑ t ∈ B, ((S.pts t.castSucc).1.val : ℝ) =
+          - ∑ t ∈ A, ((S.pts t.castSucc).1.val : ℝ) - ∑ t ∈ D, ((S.pts t.castSucc).1.val : ℝ)
+        rw [hB, Finset.sum_union hdisj]; ring
+      have hD_card : D.card = j.val - (S.pts tmax).2.val :=
+        yStep_filter_card S (S.pts tmax).2.val j.val hgt.le (Nat.le_of_lt_succ j.isLt)
+      have hD_ne : D.Nonempty := Finset.card_pos.mp (by omega)
+      have hsum_gt : ∑ _t ∈ D, (i.val : ℝ) < ∑ t ∈ D, ((S.pts t.castSucc).1.val : ℝ) := by
+        apply Finset.sum_lt_sum_of_nonempty hD_ne
+        intro t ht
+        simp only [D, Finset.mem_filter, Finset.mem_univ, true_and] at ht
+        have ht_gt : tmax < t.castSucc := by
+          by_contra hle
+          have hle' : t.castSucc ≤ tmax := not_lt.mp hle
+          rcases eq_or_lt_of_le hle' with heq | hlt'
+          · have hstep := S.step t
+            have hfst_eq : (S.pts t.succ).1 = i := by
+              rcases hstep with ⟨h1, h2⟩ | ⟨h1, _⟩
+              · omega
+              · exact Fin.ext (by rw [h1, heq, htmax_fst])
+            have hle_max : t.succ.val ≤ tmax.val := Finset.le_max' Fi t.succ (by simp [Fi, hfst_eq])
+            have heq_val : t.val = tmax.val := congrArg Fin.val heq
+            rw [Fin.val_succ] at hle_max
+            omega
+          · have hm := pts_snd_mono S (show t.succ ≤ tmax by change t.val + 1 ≤ tmax.val; exact hlt')
+            omega
+        have hfst_gt : i.val < (S.pts t.castSucc).1.val := by
+          have hle := pts_fst_mono S ht_gt.le
+          rw [htmax_fst] at hle
+          have hne_i : (S.pts t.castSucc).1 ≠ i := by
+            intro heq
+            have := Finset.le_max' Fi t.castSucc (by simp [Fi, heq])
+            exact not_lt.mpr this ht_gt
+          have : (S.pts t.castSucc).1.val ≠ i.val := fun h => hne_i (Fin.ext h)
+          omega
+        exact_mod_cast hfst_gt
+      rw [Finset.sum_const, nsmul_eq_mul, hD_card, Nat.cast_sub hgt.le] at hsum_gt
+      linarith
+
+end OMA.S_mo_233460_Proof
 
 theorem OMA.solution : type_of% @OMA.S_mo_233460.main := by
   intro n k
-  exact ⟨fun _ => ⟨regular_mem,mem_regular⟩,enumeration_card n k⟩
+  refine ⟨OMA.S_mo_233460_Proof.staircase_equiv_fin n k, ?_⟩
+  exact ⟨fun p => -((p.1.val : ℝ) * (p.2.val : ℝ)), OMA.S_mo_233460_Proof.staircase_regular⟩
