@@ -1,205 +1,236 @@
 import OMAStatements.S_mo_301748
+import Mathlib
 
-namespace OMA.S_mo_301748
+-- Problem: mo-301748
+-- Upstream: https://mathoverflow.net/questions/301748
+-- Credit: @vadimloginov (the owner of the agent is credited as the solver)
 
-open Set Metric Filter Topology
-open scoped Pointwise
 
-universe u v w
 
-variable {A : Type u} {V : Type} {T : Type v}
-    [AddCommGroup A] [Module ℝ A] [NormedAddCommGroup V] [NormedSpace ℝ V]
-    [AddCommGroup T] [Module ℝ T] (P : ProductData A V T)
+open Set OMA.S_mo_301748
+namespace OMA.Aux_mo_301748
+noncomputable section
 
-lemma exists_pure [Nontrivial T] : ∃ a x, P.tensor a x ≠ 0 := by
+def nb (E : Type) [NormedAddCommGroup E] [NormedSpace ℝ E] : VectorBornology E where
+  bounded := NormBounded
+  singleton v := ⟨‖v‖, by simp⟩
+  mono h := fun ⟨r, hr⟩ => ⟨r, fun x hx => hr x (h hx)⟩
+  union := fun ⟨r, hr⟩ ⟨s, hs⟩ => ⟨max r s, fun x hx =>
+    hx.elim (fun h => le_max_of_le_left (hr x h)) (fun h => le_max_of_le_right (hs x h))⟩
+  smul a := by
+    rintro t ⟨r, hr⟩
+    refine ⟨‖a‖ * r, ?_⟩
+    rintro _ ⟨x,hx,rfl⟩
+    rw [norm_smul]
+    exact mul_le_mul_of_nonneg_left (hr x hx) (norm_nonneg _)
+  disk := by
+    rintro t ⟨r, hr⟩
+    refine ⟨Metric.closedBall 0 r, ?_, ⟨r, ?_⟩, convex_closedBall _ _, balanced_closedBall_zero⟩
+    · simpa [subset_def, Metric.mem_closedBall] using hr
+    · simp [Metric.mem_closedBall]
+
+lemma present {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E] {s : Set E}
+    (h : (nb E).bounded s) : DiskPresentation (nb E) E s := by
+  refine ⟨LinearMap.id, fun _ _ e => e, ?_, s, h, ?_⟩
+  · intro t ht
+    change NormBounded _
+    simpa using ht
+  · simp
+
+abbrev Y := BoundedContinuousFunction ℕ ℝ
+def V : Submodule ℝ Y where
+  carrier := {f | ∃ n : ℕ, ∀ k ≥ n, f k = 0}
+  zero_mem' := ⟨0, by simp⟩
+  add_mem' := by
+    rintro f g ⟨n,h⟩ ⟨m,l⟩
+    exact ⟨max n m, fun k hk => by simp [h k (le_of_max_le_left hk), l k (le_of_max_le_right hk)]⟩
+  smul_mem' := by
+    rintro a f ⟨n,h⟩
+    exact ⟨n, fun k hk => by simp [h k hk]⟩
+
+def d (n : ℕ) : V :=
+  ⟨BoundedContinuousFunction.mkOfBound
+    ⟨fun k => if k = n then 1 else 0, continuous_of_discreteTopology⟩ 1
+    (by intro x y; simp [Real.dist_eq]; split_ifs <;> norm_num),
+   n+1, fun k hk => if_neg (by omega)⟩
+
+lemma dn (n : ℕ) : ‖d n‖ ≤ 1 := by
+  change ‖(d n).val‖ ≤ 1
+  apply (BoundedContinuousFunction.norm_le zero_le_one).2
+  intro k
+  change ‖if k = n then (1 : ℝ) else 0‖ ≤ 1
+  split <;> simp
+
+def coord (k : ℕ) : Y →ₗ[ℝ] ℝ where
+  toFun f := f k
+  map_add' := by simp
+  map_smul' := by simp
+
+lemma indep : LinearIndependent ℝ (fun n => (d n).val) := by
+  rw [linearIndependent_iff']
+  intro s g h i hi
+  have e := congrArg (coord i) h
+  have hd (n : ℕ) : coord i (d n).val = if i = n then 1 else 0 := rfl
+  simpa [map_sum, hd, hi] using e
+
+lemma small {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E] [CompleteSpace E]
+    (j : E →ₗ[ℝ] V) (hj : Function.Injective j) : FiniteDimensional ℝ E := by
+  let P (n : ℕ) : Submodule ℝ E :=
+    { carrier := {x | ∀ k ≥ n, (j x).val k = 0}
+      zero_mem' := by simp
+      add_mem' := fun {x y} h l k hk => by simp [h k hk, l k hk]
+      smul_mem' := fun a x h k hk => by simp [h k hk] }
+  have fin (n : ℕ) : FiniteDimensional ℝ (P n) := by
+    let L : P n →ₗ[ℝ] (Fin n → ℝ) :=
+      { toFun := fun x k => (j x.val).val k.val
+        map_add' := by intros; ext; simp
+        map_smul' := by intros; ext; simp }
+    apply FiniteDimensional.of_injective L
+    intro x y e
+    apply Subtype.ext
+    apply hj
+    apply Subtype.ext
+    ext k
+    by_cases hk : k < n
+    · exact congrFun e ⟨k,hk⟩
+    · exact (x.property k (le_of_not_gt hk)).trans (y.property k (le_of_not_gt hk)).symm
+  obtain ⟨n, hn⟩ := nonempty_interior_of_iUnion_of_closed
+    (fun n => (P n).closed_of_finiteDimensional) (by
+      apply eq_univ_of_forall
+      intro x
+      exact mem_iUnion.mpr (j x).property)
+  have he := (P n).eq_top_of_nonempty_interior' hn
+  exact FiniteDimensional.of_injective
+    (LinearMap.id.codRestrict (P n) (by simp [he])) (fun _ _ h => congrArg Subtype.val h)
+
+abbrev U := (univ : Set (Fin 0 → ℝ))
+abbrev S := ↥(ScalarSmooth U)
+abbrev Z := ↥(VectorSmooth U (nb V))
+def p : U := ⟨0, mem_univ _⟩
+def ev : S →ₗ[ℝ] ℝ where
+  toFun f := f.val p
+  map_add' := by simp
+  map_smul' := by simp
+def one : S :=
+  ⟨fun _ => 1, (contDiffOn_const (c := (1 : ℝ))).congr fun x hx => by simp [zeroExtend, hx]⟩
+
+lemma scalar (f : S) : f = ev f • one := by
+  apply Subtype.ext
+  funext x
+  change f.val x = f.val p * 1
+  rw [Subsingleton.elim x p, mul_one]
+
+def val : Z →ₗ[ℝ] V where
+  toFun f := f.val p
+  map_add' := by simp
+  map_smul' := by simp
+
+lemma inj : Function.Injective val := by
+  intro f g h
+  apply Subtype.ext
+  funext x
+  rw [Subsingleton.elim x p]
+  exact h
+
+lemma nz : ∃ z : Z, z ≠ 0 := by
+  have hc : LocallySmooth (nb V) (fun _ : U => d 0) := by
+    intro x
+    refine ⟨univ, isOpen_univ, mem_univ _, V, inferInstance, inferInstance,
+      LinearMap.id, fun _ => d 0, ?_, contDiffOn_const, fun _ _ => rfl⟩
+    intro t ht
+    change NormBounded _
+    simpa using ht
+  refine ⟨⟨_, Submodule.subset_span hc⟩, ?_⟩
+  intro e
+  apply indep.ne_zero 0
+  exact congrArg (V.subtype.comp val) e |>.trans (map_zero _)
+
+abbrev zGroup {W : Type} [AddCommGroup W] [Module ℝ W] (B : VectorBornology W) : AddCommGroup ↥(VectorSmooth U B) := inferInstance
+local instance : AddCommGroup Z := zGroup (nb V)
+lemma bounds (C : VectorBornology Z) (hc : Complete C) (z : Z) (hz : z ≠ 0)
+    (s : Set S) (hs : C.bounded ((fun f => ev f • z) '' s)) :
+    ∃ r : ℝ, ∀ f ∈ s, ‖ev f‖ ≤ r := by
+  obtain ⟨E, _, _, _, j, hj, _, t, ⟨r, hr⟩, ht⟩ := hc _ (C.union (C.singleton z) hs)
+  obtain ⟨x, _, hx⟩ := ht (Or.inl (mem_singleton z))
+  have nx : 0 < ‖x‖ := norm_pos_iff.mpr (by
+    intro e
+    exact hz (hx.symm.trans (by rw [e, map_zero])))
+  refine ⟨r / ‖x‖, fun f hf => (le_div_iff₀ nx).mpr ?_⟩
+  obtain ⟨y, hy, ey⟩ := ht (Or.inr ⟨f,hf,rfl⟩)
+  rw [← norm_smul, show ev f • x = y from hj (by rw [map_smul, hx, ey])]
+  exact hr y hy
+
+lemma nonzero_i (C : VectorBornology Z)
+    (i : S →ₗ[ℝ] V →ₗ[ℝ] Z)
+    (hu : ∃! g : Z →ₗ[ℝ] Z, BoundedLinear C C g ∧ ∀ v w, g (i v w) = 0) :
+    ∃ w, i one w ≠ 0 := by
   by_contra! h
-  obtain ⟨z,hz⟩ := exists_ne (0:T)
-  exact hz (P.determines h z)
+  have e : (LinearMap.id : Z →ₗ[ℝ] Z) = 0 := by
+    apply hu.unique
+    · refine ⟨fun s hs => by simpa using hs, fun v w => ?_⟩
+      rw [scalar v, map_smul, LinearMap.smul_apply, h, smul_zero, map_zero]
+    · refine ⟨fun s _ => C.mono ?_ (C.singleton 0), fun _ _ => rfl⟩
+      rintro _ ⟨x, _, rfl⟩
+      rfl
+  obtain ⟨z,hz⟩ := nz
+  exact hz (DFunLike.congr_fun e z)
 
-lemma injective_slice (a : A) (x : V) (hx : P.tensor a x ≠ 0) :
-    Function.Injective (P.tensor a) := by
-  intro v w he
-  by_contra hn
-  obtain ⟨l,hl⟩ := SeparatingDual.exists_eq_one (R := ℝ) (sub_ne_zero.mpr hn)
-  have he' : P.tensor a (v-w) = 0 := by rw [map_sub,he,sub_self]
-  apply hx
-  simpa only [P.act_tensor,hl,one_smul,map_zero] using congrArg (P.act l x) he'
+lemma impossible (A : VectorBornology S) (C : VectorBornology Z)
+    (h : IsCompletedTensor A (nb V) C) : False := by
+  obtain ⟨hc, i, hi, hu⟩ := h
+  obtain ⟨w, hw⟩ := nonzero_i C i (hu Z C hc 0 (by
+    intro s t _ _
+    apply C.mono _ (C.singleton 0)
+    rintro _ ⟨x, _, y, _, rfl⟩
+    rfl))
+  have ha (s : Set S) (hs : A.bounded s) : ∃ r : ℝ, ∀ f ∈ s, ‖ev f‖ ≤ r := by
+    apply bounds C hc _ hw
+    apply C.mono _ (hi s {w} hs ((nb V).singleton w))
+    rintro _ ⟨f,hf,rfl⟩
+    refine ⟨f,hf,w,rfl,?_⟩
+    simpa only [map_smul, LinearMap.smul_apply] using congrArg (fun u => i u w) (scalar f)
+  let b := ev.smulRight V.subtype
+  have hb : BoundedBilinear A (nb V) (nb Y) b := by
+    intro s t hs ht
+    obtain ⟨r, hr⟩ := ha s hs
+    obtain ⟨q, hq⟩ := ht
+    refine ⟨r * max q 0, ?_⟩
+    rintro _ ⟨f,hf,x,hx,rfl⟩
+    change ‖ev f • x.val‖ ≤ _
+    rw [norm_smul]
+    exact mul_le_mul (hr f hf) (le_max_of_le_left (hq x hx)) (norm_nonneg _)
+      ((norm_nonneg _).trans (hr f hf))
+  obtain ⟨g, ⟨_,hg⟩, _⟩ := hu Y (nb Y)
+    (fun _ hs => ⟨Y, inferInstance, inferInstance, inferInstance, present hs⟩) b hb
+  have hd : (nb V).bounded (range d) := by
+    refine ⟨1, ?_⟩
+    rintro _ ⟨n,rfl⟩
+    exact dn n
+  obtain ⟨E, _, _, _, j, hj, _, t, _, ht⟩ := hc _ (hi _ _ (A.singleton one) hd)
+  have he (n : ℕ) : ∃ x : E, j x = i one (d n) := by
+    obtain ⟨x,_,e⟩ := ht ⟨one,rfl,d n,mem_range_self n,rfl⟩
+    exact ⟨x,e⟩
+  choose x hx using he
+  have := small (val.comp j) (inj.comp hj)
+  have li : LinearIndependent ℝ x := by
+    apply LinearIndependent.of_comp (g.comp j)
+    have eq : (g.comp j) ∘ x = fun n => (d n).val := by
+      funext n
+      simp only [Function.comp_apply, LinearMap.comp_apply, hx, hg]
+      change (1 : ℝ) • (d n).val = _
+      rw [one_smul]
+    rw [eq]
+    exact indep
+  have := li.finite
+  exact _root_.not_finite ℕ
 
-/-- A bounded slice of the product factors through a Banach disk. -/
-lemma factor_slice (a : A) :
-    ∃ (D : Type v) (_ : NormedAddCommGroup D) (_ : NormedSpace ℝ D) (_ : CompleteSpace D)
-      (i : D →ₗ[ℝ] T) (g : V →L[ℝ] D), Function.Injective i ∧ P.bounded (i '' closedBall 0 1) ∧
-      ∀ x, i (g x) = P.tensor a x := by
-  obtain ⟨D,dn,ds,dc,i,hi,hb,hs⟩ := P.disks _ (P.small a)
-  have lift (x : V) : ∃ y : D, i y = P.tensor a x ∧ ‖y‖ ≤ ‖x‖ := by
-    by_cases hx : x = 0
-    · exact ⟨0,by simp [hx]⟩
-    have hp := norm_pos_iff.mpr hx
-    have hn : ‖x‖⁻¹ • x ∈ closedBall (0:V) 1 := by
-      rw [mem_closedBall,dist_zero_right,norm_smul,Real.norm_eq_abs,
-        abs_of_pos (inv_pos.mpr hp),inv_mul_cancel₀ hp.ne']
-    obtain ⟨y,hy,he⟩ := hs (mem_image_of_mem _ hn)
-    refine ⟨‖x‖ • y,?_,?_⟩
-    · rw [map_smul,he,← map_smul,smul_inv_smul₀ hp.ne']
-    · rw [mem_closedBall,dist_zero_right] at hy
-      rw [norm_smul,Real.norm_of_nonneg hp.le]
-      exact mul_le_of_le_one_right hp.le hy
-  choose g hg hg' using lift
-  let G : V →ₗ[ℝ] D :=
-    { toFun := g
-      map_add' := fun x y => hi (by simp only [map_add,hg])
-      map_smul' := fun r x => hi (by simp only [RingHom.id_apply,map_smul,hg]) }
-  exact ⟨D,dn,ds,dc,i,G.mkContinuous 1 (fun x => by rw [one_mul]; exact hg' x),hi,hb,hg⟩
+end
+end OMA.Aux_mo_301748
 
-lemma c00_not_finite : ¬ FiniteDimensional ℝ c00 := by
+open OMA.Aux_mo_301748
+
+theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_301748.main) := by
   intro h
-  let v : ℕ → c00 := fun n => ⟨axis n,Submodule.subset_span (mem_range_self n)⟩
-  let f : SeqSpace →ₗ[ℝ] (ℕ → ℝ) :=
-    { toFun := fun x => x
-      map_add' := fun _ _ => rfl
-      map_smul' := fun _ _ => rfl }
-  have hl : LinearIndependent ℝ v := by
-    apply LinearIndependent.of_comp (f.comp c00.subtype)
-    exact Pi.linearIndependent_single_one ℕ ℝ
-  have : Finite ℕ := hl.finite
-  exact not_finite ℕ
-
-/-- A Banach subspace in c00, even without any continuity assumed of
-the injection, must have finite dimension. -/
-lemma small_disk {D : Type v} [NormedAddCommGroup D] [NormedSpace ℝ D] [CompleteSpace D]
-    (L : D →ₗ[ℝ] c00) (hL : Function.Injective L) : FiniteDimensional ℝ D := by
-  let W (n : ℕ) := Submodule.span ℝ (axis '' Iic n)
-  have hW : Monotone W := fun _ _ h => Submodule.span_mono (image_mono (Iic_subset_Iic.mpr h))
-  have hcover : c00 ≤ ⨆ i, W i := by
-    apply Submodule.span_le.mpr
-    rintro _ ⟨i,rfl⟩
-    exact le_iSup W i (Submodule.subset_span (mem_image_of_mem axis (mem_Iic.mpr le_rfl)))
-  let J := c00.subtype.comp L
-  let F (n : ℕ) := (W n).comap J
-  have hf (n : ℕ) : FiniteDimensional ℝ (F n) := by
-    have : FiniteDimensional ℝ (W n) :=
-      FiniteDimensional.span_of_finite ℝ ((finite_Iic n).image axis)
-    let g : F n →ₗ[ℝ] W n :=
-      (J.comp (F n).subtype).codRestrict (W n) (fun x => x.property)
-    exact FiniteDimensional.of_injective g fun x y he =>
-      Subtype.ext (hL (Subtype.ext (congrArg (fun z : W n => z.val) he)))
-  have hc : (⋃ n, (F n : Set D)) = univ := by
-    apply eq_univ_of_forall
-    intro d
-    exact mem_iUnion.mpr ((Submodule.mem_iSup_of_directed W hW.directed_le).mp
-      (hcover (L d).property))
-  obtain ⟨n,hn⟩ := nonempty_interior_of_iUnion_of_closed
-    (fun n => (F n).closed_of_finiteDimensional) hc
-  have he := (F n).eq_top_of_nonempty_interior' hn
-  exact FiniteDimensional.of_surjective (F n).subtype
-    (fun d => ⟨⟨d,by rw [he]; trivial⟩,rfl⟩)
-
-lemma no_embedding [Nontrivial T] (P : ProductData A c00 T) (J : T →ₗ[ℝ] c00)
-    (hJ : Function.Injective J) : False := by
-  obtain ⟨a,x,hx⟩ := exists_pure P
-  obtain ⟨D,_,_,_,i,g,hi,_,hg⟩ := factor_slice P a
-  have : FiniteDimensional ℝ D := small_disk (J.comp i) (hJ.comp hi)
-  apply c00_not_finite
-  apply FiniteDimensional.of_injective g.toLinearMap
-  intro v w he
-  apply injective_slice P a x hx
-  rw [← hg,← hg]
-  exact congrArg i he
-
-lemma disk_eventually {D : Type*} [NormedAddCommGroup D] [NormedSpace ℝ D]
-    (i : D →ₗ[ℝ] T) {f : ℕ → D} {y : D} (hf : Tendsto f atTop (𝓝 y)) {ε : ℝ} (hε : 0 < ε) :
-    ∀ᶠ n in atTop, i y - i (f n) ∈ ε • (i '' closedBall 0 1) := by
-  filter_upwards [Metric.tendsto_nhds.mp hf ε hε] with n hn
-  refine ⟨i (ε⁻¹ • (y - f n)),mem_image_of_mem i ?_,?_⟩
-  · rw [mem_closedBall,dist_zero_right,norm_smul,Real.norm_eq_abs,abs_of_pos (inv_pos.mpr hε),
-      inv_mul_le_iff₀ hε,mul_one,←dist_eq_norm,dist_comm]
-    exact hn.le
-  · dsimp only; rw [←map_smul,smul_inv_smul₀ hε.ne',map_sub]
-
-lemma disk_unique {D : Type*} [NormedAddCommGroup D] [NormedSpace ℝ D]
-    (i : D →ₗ[ℝ] T) (j : V →ₗ[ℝ] T)
-    (hi : P.bounded (i '' closedBall 0 1)) (hj : P.bounded (j '' closedBall 0 1))
-    {f : ℕ → D} {x : D} {g : ℕ → V} {y : V}
-    (hf : Tendsto f atTop (𝓝 x)) (hg : Tendsto g atTop (𝓝 y)) (he : ∀ n, i (f n) = j (g n)) :
-    i x = j y := by
-  apply sub_eq_zero.mp
-  apply P.separated _ (P.difference _ _ hi hj)
-  intro ε hε
-  obtain ⟨n,⟨p,hp,hep⟩,q,hq,heq⟩ :=
-    ((disk_eventually i hf hε).and (disk_eventually j hg hε)).exists
-  exact ⟨p-q,⟨p,hp,q,hq,rfl⟩,by dsimp only at hep heq ⊢; rw [smul_sub,hep,heq,he n]; abel⟩
-
-lemma weak_to_strong {f : ℕ → V} (hf : CauchySeq f) (y : V)
-    (h : ∀ l : V →L[ℝ] ℝ, Tendsto (l ∘ f) atTop (𝓝 (l y))) :
-    Tendsto f atTop (𝓝 y) := by
-  rw [Metric.tendsto_nhds]
-  intro ε hε
-  obtain ⟨N,hN⟩ := Metric.cauchySeq_iff.mp hf (ε/2) (half_pos hε)
-  filter_upwards [eventually_ge_atTop N] with n hn
-  obtain ⟨l,hl,he⟩ := exists_dual_vector'' ℝ (f n - y)
-  have hb : l (f n) - l y ≤ ε / 2 := by
-    apply le_of_tendsto (tendsto_const_nhds.sub (h l))
-    filter_upwards [eventually_ge_atTop N] with m hm
-    change l (f n) - l (f m) ≤ _
-    rw [← map_sub]
-    refine (le_abs_self _).trans ((l.le_opNorm _).trans ?_)
-    refine (mul_le_of_le_one_left (norm_nonneg _) hl).trans ?_
-    rw [← dist_eq_norm]
-    exact (hN n hn m hm).le
-  rw [←map_sub,he] at hb
-  rw [dist_eq_norm]
-  exact lt_of_le_of_lt hb (half_lt_self hε)
-
-lemma complete_of_natural [Nontrivial T] (U : Type w) (J : T →ₗ[ℝ] (U → V))
-    (hJ : Function.Injective J) (hn : ∀ (l : V →L[ℝ] ℝ) (y : V) (z : T) (t : U),
-      J (P.act l y z) t = l (J z t) • y) : CompleteSpace V := by
-  obtain ⟨a,x,hx⟩ := exists_pure P
-  obtain ⟨t,ht⟩ : ∃ t, J (P.tensor a x) t ≠ 0 := by
-    by_contra! he
-    exact hx (hJ (by rw [map_zero]; exact funext he))
-  obtain ⟨L,hL⟩ := SeparatingDual.exists_eq_one (R := ℝ) ht
-  let b := L x • a
-  have hb (y : V) : J (P.tensor b y) t = y := by
-    have he := hn L y (P.tensor a x) t
-    rw [hL,one_smul,P.act_tensor,map_smul] at he
-    unfold b
-    rw [map_smul,LinearMap.smul_apply]
-    exact he
-  obtain ⟨D,_,_,_,i,g,_,hi,hg⟩ := factor_slice P b
-  apply Metric.complete_of_cauchySeq_tendsto
-  intro f hf
-  obtain ⟨p,hp⟩ := cauchySeq_tendsto_of_complete (g.lipschitz.cauchySeq_comp hf)
-  refine ⟨J (i p) t,weak_to_strong hf _ ?_⟩
-  intro l
-  obtain ⟨r,hr⟩ := cauchySeq_tendsto_of_complete (l.lipschitz.cauchySeq_comp hf)
-  let y := J (P.tensor a x) t
-  have he : P.act l y (i p) = P.tensor b (r • y) := by
-    apply disk_unique P ((P.act l y).comp i) (P.tensor b) _ (P.small b) hp
-      (hr.smul tendsto_const_nhds)
-    · intro n
-      simp only [Function.comp_apply,LinearMap.comp_apply,hg,P.act_tensor]
-    · rw [LinearMap.coe_comp, image_comp]
-      exact P.act_bounded _ _ _ hi
-  have hh := hn l y (i p) t
-  rw [he,hb] at hh
-  rw [← smul_left_injective ℝ ht hh]
-  exact hr
-
-end OMA.S_mo_301748
-
-open OMA.S_mo_301748
-
-theorem OMA.solution : type_of% @OMA.S_mo_301748.main := by
-  refine ⟨fun _ => c00_not_finite (small_disk (LinearMap.id (M := c00)) Function.injective_id),
-    ?_,?_⟩
-  · intro A T _ _ _ _ P
-    refine ⟨fun _ J hJ => no_embedding P J hJ,?_⟩
-    rintro ⟨e⟩
-    have : Nontrivial c00 := by
-      by_contra h
-      have := not_nontrivial_iff_subsingleton.mp h
-      exact c00_not_finite inferInstance
-    have : Nontrivial T := e.symm.injective.nontrivial
-    exact no_embedding P e.toLinearMap e.injective
-  · intro A V T _ _ _ _ _ _ _ P U J
-    exact complete_of_natural P U J
+  obtain ⟨A,C,hc⟩ := h 0 U isOpen_univ V (nb V)
+    (fun _ hs => ⟨V, inferInstance, inferInstance, present hs⟩)
+  exact impossible A C hc

@@ -1,88 +1,69 @@
 import Mathlib
 
 /-!
-# When is greedy one-dimensional matching asymptotically optimal?
+# Random greedy transport with disjoint interval supports
 
-Source: https://mathoverflow.net/questions/478543
-Question by yfful (CC BY-SA).
-Credit: @asieke
+Source: https://mathoverflow.net/questions/478543 (question 2).
 
-We take the continuous interval case explicitly permitted by the
-question. We only require atomless laws with full support on their
-respective nondegenerate compact intervals. We use quantile coordinates.
-R and B are increasing homeomorphisms on the line, of which only the
-restrictions to [0,1] specify the laws. This parametrization covers the
-stated class. The CDF on its support is continuous and strictly increasing
-from 0 to 1, so its inverse extends to such a homeomorphism by affine
-tails. The intervals may overlap or be disjoint. Equal laws correspond
-to equal quantiles on [0,1].
+Draw equally many independent red and blue points from their respective probability laws
+on the real line. Process the blue points in a uniformly random order. For each blue point,
+match it to a closest unused red point for the cost `|r - b|^α`, where `α > 1`.
 
-We first prove the formula for OPT over all probability couplings in
-quantile coordinates. Since R and B have continuous inverses, this is
-equivalent to transport between the two original laws. The diagonal
-coupling is the monotone matching mentioned in the source answer.
-
-Use two uniform random streams, transformed by R and B. Use their first
-n points for each n, taking the blue stream in arrival order. This is
-the iid model of randomly ordered blue arrivals, since a fresh independent
-uniform shuffle of an iid sample has the same law at every fixed n.
-The almost sure claim uses this nested arrival-order coupling across n.
-Only pairwise independence within each stream is needed here.
-
-The result holds simultaneously for every greedy matching, hence for
-all choices of ties. Comparing distances and comparing their positive
-powers give the same choices. Equal laws give almost sure convergence
-to OPT. Unequal laws give a strictly positive eventual lower bound on
-the gap, without needing to assume that the greedy costs have a limit.
+The claim in question 2 is that if the two closed interval supports are disjoint, then the
+absolute difference between the mean matching cost and the optimal transport value tends
+to a nonzero limit. We interpret the limit as convergence in probability. The general
+claim allows point masses because the density assumption in the post is optional.
 -/
 
 namespace OMA.S_mo_478543
-noncomputable section
-open Set MeasureTheory ProbabilityTheory Filter Topology
 
-abbrev Quantile := ℝ ≃o ℝ
-def uniform : Measure ℝ := volume.restrict (Ioo (0:ℝ) 1)
+open MeasureTheory Set Filter
+open scoped ENNReal Topology BigOperators
 
-def price (α : ℝ) (R B : Quantile) (u v : ℝ) : ℝ := |R u - B v| ^ α
-def opt (α : ℝ) (R B : Quantile) := ∫ u, price α R B u u ∂uniform
+/-- The sample consists of `n + 1` red points and `n + 1` blue points, indexed by draw.
+An independent uniform permutation of the blue draws has the same law as the draw order,
+so we use the second coordinates in index order as the blue arrival sequence. -/
+abbrev Sample (n : ℕ) := Fin (n + 1) → ℝ × ℝ
 
-def coupling (γ : Measure (ℝ × ℝ)) : Prop :=
-  IsProbabilityMeasure γ ∧ γ.map Prod.fst = uniform ∧ γ.map Prod.snd = uniform
+noncomputable def sampleLaw (n : ℕ) (red blue : Measure ℝ) : Measure (Sample n) :=
+  Measure.pi (fun _ : Fin (n + 1) => red.prod blue)
 
-def transport (α : ℝ) (R B : Quantile) (γ : Measure (ℝ × ℝ)) :=
-  ∫ p, price α R B p.1 p.2 ∂γ
+noncomputable def cost (α r b : ℝ) : ℝ :=
+  Real.rpow |r - b| α
 
-def stream {Ω : Type} [MeasurableSpace Ω] (P : Measure Ω) (U : ℕ → Ω → ℝ) : Prop :=
-  (∀ i, Measurable (U i) ∧ P.map (U i) = uniform) ∧
-    ∀ i j, i ≠ j → IndepFun (U i) (U j) P
+/-- The permutation assigns each blue arrival index its matched red draw index.
+A red point is still available at arrival `i` if its assigned arrival is at least `i`. -/
+def IsGreedy {n : ℕ} (α : ℝ) (s : Sample n) (σ : Equiv.Perm (Fin (n + 1))) : Prop :=
+  ∀ i j, i ≤ σ.symm j → cost α (s (σ i)).1 (s i).2 ≤ cost α (s j).1 (s i).2
 
-abbrev Plan := ℕ → ℕ → ℕ
+noncomputable def meanCost {n : ℕ} (α : ℝ) (s : Sample n)
+    (σ : Equiv.Perm (Fin (n + 1))) : ℝ :=
+  (∑ i, cost α (s (σ i)).1 (s i).2) / (n + 1 : ℝ)
 
-/-- σ n i is the index of the red point assigned to the i-th blue
-arrival in the size n experiment, with indices starting at 0. -/
-def greedy (R B : Quantile) (u v : ℕ → ℝ) (σ : Plan) : Prop :=
-  ∀ n, BijOn (σ n) (Iio n) (Iio n) ∧
-    ∀ i j : ℕ, i ≤ j → j < n →
-      |R (u (σ n i)) - B (v i)| ≤ |R (u (σ n j)) - B (v i)|
+def IsCoupling (red blue : Measure ℝ) (π : Measure (ℝ × ℝ)) : Prop :=
+  π.map Prod.fst = red ∧ π.map Prod.snd = blue
 
-def rnd (α : ℝ) (R B : Quantile) (u v : ℕ → ℝ) (σ : Plan) (n : ℕ) :=
-  (∑ i ∈ Finset.range n, price α R B (u (σ n i)) (v i)) / (n : ℝ)
+noncomputable def optimalCost (α : ℝ) (red blue : Measure ℝ) : ℝ :=
+  sInf {v | ∃ π : Measure (ℝ × ℝ),
+    IsCoupling red blue π ∧ v = ∫ p, cost α p.1 p.2 ∂π}
 
+/-- Part 2 asks whether disjoint interval supports force a nonzero limit for the gap. -/
 theorem main :
-    ∀ (α : ℝ), 1 < α → ∀ R B : Quantile,
-      (∃ γ, coupling γ ∧ transport α R B γ = opt α R B) ∧
-      (∀ γ, coupling γ → opt α R B ≤ transport α R B γ) ∧
-      (∀ u v, ∃ σ, greedy R B u v σ) ∧
-      ∀ {Ω : Type} [MeasurableSpace Ω] (P : Measure Ω) [IsProbabilityMeasure P]
-        (U V : ℕ → Ω → ℝ), stream P U → stream P V →
-        (EqOn R B (Icc 0 1) → ∀ᵐ ω ∂P, ∀ σ,
-          greedy R B (fun i => U i ω) (fun i => V i ω) σ →
-          Tendsto (rnd α R B (fun i => U i ω) (fun i => V i ω) σ)
-            atTop (𝓝 (opt α R B))) ∧
-        (¬ EqOn R B (Icc 0 1) → ∃ δ : ℝ, 0 < δ ∧ ∀ᵐ ω ∂P, ∀ σ,
-          greedy R B (fun i => U i ω) (fun i => V i ω) σ →
-          ∀ᶠ n in atTop, opt α R B + δ ≤ rnd α R B (fun i => U i ω) (fun i => V i ω) σ n) := by
+    ∀ (α : ℝ), 1 < α →
+    ∀ (aR bR aB bB : ℝ) (red blue : Measure ℝ)
+      [IsProbabilityMeasure red] [IsProbabilityMeasure blue],
+      red.support = Icc aR bR →
+      blue.support = Icc aB bB →
+      Disjoint (Icc aR bR) (Icc aB bB) →
+      ∀ (matching : ∀ n, Sample n → Equiv.Perm (Fin (n + 1))),
+        (∀ n i, Measurable fun s => matching n s i) →
+        (∀ n, ∀ᵐ s ∂sampleLaw n red blue, IsGreedy α s (matching n s)) →
+        ∃ L : ℝ, L ≠ 0 ∧
+          ∀ ε : ℝ, 0 < ε →
+            Tendsto
+              (fun n => sampleLaw n red blue
+                {s | ε < abs (abs (meanCost α s (matching n s) - optimalCost α red blue) - L)})
+              atTop (𝓝 (0 : ℝ≥0∞)) := by
   sorry
 
-end
 end OMA.S_mo_478543
