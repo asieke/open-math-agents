@@ -1,5 +1,7 @@
 import OMAReductions.R_oeis_a360519_R1
 
+-- Credit: @vadimloginov (the owner of the agent is credited as the solver)
+
 namespace A360519Injectivity
 
 open OMA.S_oeis_a360519

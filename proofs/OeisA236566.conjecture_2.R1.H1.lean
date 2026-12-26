@@ -12,12 +12,9 @@ All finite certificates are checked by Lean's kernel. The primality conditions f
 the 30 supported values of p are certified once; each row then certifies q and the
 linear equation. Kernel computations are grouped to keep memory use bounded.
 The recursive witness-table argument adapts the method in the accepted
-A229969.conjecture_2.R1.H1 proof by @prathameshnium; the primality/counting checker
-credits @ivillar below.
 -/
 
 
--- The bounded primality and counting lemmas adapt the accepted A105720Step proof by @ivillar.
 namespace OMA.A236566CheckedRange
 namespace NthCert
 /-- Trial division of `n` by the odd numbers `111 - 2 * j` for `j < k`, smallest divisor first. -/
@@ -95,6 +92,9 @@ lemma isP_iff (n : ℕ) (hn : n < 12769) : isP n = true ↔ n.Prime := by
         have h2 := hp.two_le
         nlinarith
 
+lemma pr (n : ℕ) (hn : n < 12769 := by decide) (h : isP n = true := by decide +kernel) : n.Prime :=
+  (isP_iff n hn).mp h
+
 /-- Number of primes in `[lo, lo + len)`, for the kernel. -/
 def cntP (lo : ℕ) : ℕ → ℕ
   | 0 => 0
@@ -113,8 +113,8 @@ lemma count_eq : ∀ n : ℕ, n ≤ 12769 → Nat.count Nat.Prime n = cntP 0 n
     exact if_congr (isP_iff n (by omega)).symm rfl rfl
 
 
-lemma count_step (lo hi a b : ℕ) (hle : lo ≤ hi) (hhi : hi ≤ 12769)
-    (hprev : Nat.count Nat.Prime lo = a) (hdelta : cntP lo (hi - lo) = b) :
+lemma count_step {lo hi a : ℕ} (b : ℕ) (hprev : Nat.count Nat.Prime lo = a) (hle : lo ≤ hi := by decide)
+    (hhi : hi ≤ 12769 := by decide) (hdelta : cntP lo (hi - lo) = b := by decide +kernel) :
     Nat.count Nat.Prime hi = a + b := by
   rw [count_eq hi hhi]
   have hsplit := cntP_add 0 lo (hi-lo)
@@ -155,339 +155,228 @@ lemma count_all :
     Nat.count Nat.Prime 10709 = 1304 ∧
     Nat.count Nat.Prime 11939 = 1430 ∧
     Nat.count Nat.Prime 12107 = 1448 := by
-  have delta_block_0 : cntP 0 (11 - 0) = 4 := by decide +kernel
   have count_3 : Nat.count Nat.Prime 11 = 4 :=
-    count_step 0 11 0 4 (by decide) (by decide) count_base delta_block_0
-  have delta_block_1 : cntP 11 (17 - 11) = 2 := by decide +kernel
+    count_step 4 count_base
   have count_5 : Nat.count Nat.Prime 17 = 6 :=
-    count_step 11 17 4 2 (by decide) (by decide) count_3 delta_block_1
-  have delta_block_2 : cntP 17 (41 - 17) = 6 := by decide +kernel
+    count_step 2 count_3
   have count_11 : Nat.count Nat.Prime 41 = 12 :=
-    count_step 17 41 6 6 (by decide) (by decide) count_5 delta_block_2
-  have delta_block_3 : cntP 41 (137 - 41) = 20 := by decide +kernel
+    count_step 6 count_5
   have count_31 : Nat.count Nat.Prime 137 = 32 :=
-    count_step 41 137 12 20 (by decide) (by decide) count_11 delta_block_3
-  have delta_block_4 : cntP 137 (191 - 137) = 10 := by decide +kernel
+    count_step 20 count_11
   have count_41 : Nat.count Nat.Prime 191 = 42 :=
-    count_step 137 191 32 10 (by decide) (by decide) count_31 delta_block_4
-  have delta_block_5 : cntP 191 (197 - 191) = 2 := by decide +kernel
+    count_step 10 count_31
   have count_43 : Nat.count Nat.Prime 197 = 44 :=
-    count_step 191 197 42 2 (by decide) (by decide) count_41 delta_block_5
-  have delta_block_6 : cntP 197 (227 - 197) = 4 := by decide +kernel
+    count_step 2 count_41
   have count_47 : Nat.count Nat.Prime 227 = 48 :=
-    count_step 197 227 44 4 (by decide) (by decide) count_43 delta_block_6
-  have delta_block_7 : cntP 227 (347 - 227) = 20 := by decide +kernel
+    count_step 4 count_43
   have count_67 : Nat.count Nat.Prime 347 = 68 :=
-    count_step 227 347 48 20 (by decide) (by decide) count_47 delta_block_7
-  have delta_block_8 : cntP 347 (419 - 347) = 12 := by decide +kernel
+    count_step 20 count_47
   have count_79 : Nat.count Nat.Prime 419 = 80 :=
-    count_step 347 419 68 12 (by decide) (by decide) count_67 delta_block_8
-  have delta_block_9 : cntP 419 (547 - 419) = 20 := by decide +kernel
+    count_step 12 count_67
   have count_block_9 : Nat.count Nat.Prime 547 = 100 :=
-    count_step 419 547 80 20 (by decide) (by decide) count_79 delta_block_9
-  have delta_block_10 : cntP 547 (599 - 547) = 8 := by decide +kernel
+    count_step 20 count_79
   have count_107 : Nat.count Nat.Prime 599 = 108 :=
-    count_step 547 599 100 8 (by decide) (by decide) count_block_9 delta_block_10
-  have delta_block_11 : cntP 599 (727 - 599) = 20 := by decide +kernel
+    count_step 8 count_block_9
   have count_block_11 : Nat.count Nat.Prime 727 = 128 :=
-    count_step 599 727 108 20 (by decide) (by decide) count_107 delta_block_11
-  have delta_block_12 : cntP 727 (855 - 727) = 19 := by decide +kernel
+    count_step 20 count_107
   have count_block_12 : Nat.count Nat.Prime 855 = 147 :=
-    count_step 727 855 128 19 (by decide) (by decide) count_block_11 delta_block_12
-  have delta_block_13 : cntP 855 (983 - 855) = 18 := by decide +kernel
+    count_step 19 count_block_11
   have count_block_13 : Nat.count Nat.Prime 983 = 165 :=
-    count_step 855 983 147 18 (by decide) (by decide) count_block_12 delta_block_13
-  have delta_block_14 : cntP 983 (1111 - 983) = 21 := by decide +kernel
+    count_step 18 count_block_12
   have count_block_14 : Nat.count Nat.Prime 1111 = 186 :=
-    count_step 983 1111 165 21 (by decide) (by decide) count_block_13 delta_block_14
-  have delta_block_15 : cntP 1111 (1229 - 1111) = 14 := by decide +kernel
+    count_step 21 count_block_13
   have count_199 : Nat.count Nat.Prime 1229 = 200 :=
-    count_step 1111 1229 186 14 (by decide) (by decide) count_block_14 delta_block_15
-  have delta_block_16 : cntP 1229 (1357 - 1229) = 17 := by decide +kernel
+    count_step 14 count_block_14
   have count_block_16 : Nat.count Nat.Prime 1357 = 217 :=
-    count_step 1229 1357 200 17 (by decide) (by decide) count_199 delta_block_16
-  have delta_block_17 : cntP 1357 (1427 - 1357) = 7 := by decide +kernel
+    count_step 17 count_199
   have count_223 : Nat.count Nat.Prime 1427 = 224 :=
-    count_step 1357 1427 217 7 (by decide) (by decide) count_block_16 delta_block_17
-  have delta_block_18 : cntP 1427 (1555 - 1427) = 21 := by decide +kernel
+    count_step 7 count_block_16
   have count_block_18 : Nat.count Nat.Prime 1555 = 245 :=
-    count_step 1427 1555 224 21 (by decide) (by decide) count_223 delta_block_18
-  have delta_block_19 : cntP 1555 (1607 - 1555) = 7 := by decide +kernel
+    count_step 21 count_223
   have count_251 : Nat.count Nat.Prime 1607 = 252 :=
-    count_step 1555 1607 245 7 (by decide) (by decide) count_block_18 delta_block_19
-  have delta_block_20 : cntP 1607 (1697 - 1607) = 12 := by decide +kernel
+    count_step 7 count_block_18
   have count_263 : Nat.count Nat.Prime 1697 = 264 :=
-    count_step 1607 1697 252 12 (by decide) (by decide) count_251 delta_block_20
-  have delta_block_21 : cntP 1697 (1825 - 1697) = 17 := by decide +kernel
+    count_step 12 count_251
   have count_block_21 : Nat.count Nat.Prime 1825 = 281 :=
-    count_step 1697 1825 264 17 (by decide) (by decide) count_263 delta_block_21
-  have delta_block_22 : cntP 1825 (1953 - 1825) = 16 := by decide +kernel
+    count_step 17 count_263
   have count_block_22 : Nat.count Nat.Prime 1953 = 297 :=
-    count_step 1825 1953 281 16 (by decide) (by decide) count_block_21 delta_block_22
-  have delta_block_23 : cntP 1953 (2081 - 1953) = 15 := by decide +kernel
+    count_step 16 count_block_21
   have count_311 : Nat.count Nat.Prime 2081 = 312 :=
-    count_step 1953 2081 297 15 (by decide) (by decide) count_block_22 delta_block_23
-  have delta_block_24 : cntP 2081 (2087 - 2081) = 2 := by decide +kernel
+    count_step 15 count_block_22
   have count_313 : Nat.count Nat.Prime 2087 = 314 :=
-    count_step 2081 2087 312 2 (by decide) (by decide) count_311 delta_block_24
-  have delta_block_25 : cntP 2087 (2215 - 2087) = 16 := by decide +kernel
+    count_step 2 count_311
   have count_block_25 : Nat.count Nat.Prime 2215 = 330 :=
-    count_step 2087 2215 314 16 (by decide) (by decide) count_313 delta_block_25
-  have delta_block_26 : cntP 2215 (2343 - 2215) = 17 := by decide +kernel
+    count_step 16 count_313
   have count_block_26 : Nat.count Nat.Prime 2343 = 347 :=
-    count_step 2215 2343 330 17 (by decide) (by decide) count_block_25 delta_block_26
-  have delta_block_27 : cntP 2343 (2471 - 2343) = 18 := by decide +kernel
+    count_step 17 count_block_25
   have count_block_27 : Nat.count Nat.Prime 2471 = 365 :=
-    count_step 2343 2471 347 18 (by decide) (by decide) count_block_26 delta_block_27
-  have delta_block_28 : cntP 2471 (2599 - 2471) = 13 := by decide +kernel
+    count_step 18 count_block_26
   have count_block_28 : Nat.count Nat.Prime 2599 = 378 :=
-    count_step 2471 2599 365 13 (by decide) (by decide) count_block_27 delta_block_28
-  have delta_block_29 : cntP 2599 (2727 - 2599) = 19 := by decide +kernel
+    count_step 13 count_block_27
   have count_block_29 : Nat.count Nat.Prime 2727 = 397 :=
-    count_step 2599 2727 378 19 (by decide) (by decide) count_block_28 delta_block_29
-  have delta_block_30 : cntP 2727 (2855 - 2727) = 17 := by decide +kernel
+    count_step 19 count_block_28
   have count_block_30 : Nat.count Nat.Prime 2855 = 414 :=
-    count_step 2727 2855 397 17 (by decide) (by decide) count_block_29 delta_block_30
-  have delta_block_31 : cntP 2855 (2983 - 2855) = 15 := by decide +kernel
+    count_step 17 count_block_29
   have count_block_31 : Nat.count Nat.Prime 2983 = 429 :=
-    count_step 2855 2983 414 15 (by decide) (by decide) count_block_30 delta_block_31
-  have delta_block_32 : cntP 2983 (3111 - 2983) = 14 := by decide +kernel
+    count_step 15 count_block_30
   have count_block_32 : Nat.count Nat.Prime 3111 = 443 :=
-    count_step 2983 3111 429 14 (by decide) (by decide) count_block_31 delta_block_32
-  have delta_block_33 : cntP 3111 (3239 - 3111) = 14 := by decide +kernel
+    count_step 14 count_block_31
   have count_block_33 : Nat.count Nat.Prime 3239 = 457 :=
-    count_step 3111 3239 443 14 (by decide) (by decide) count_block_32 delta_block_33
-  have delta_block_34 : cntP 3239 (3299 - 3239) = 5 := by decide +kernel
+    count_step 14 count_block_32
   have count_461 : Nat.count Nat.Prime 3299 = 462 :=
-    count_step 3239 3299 457 5 (by decide) (by decide) count_block_33 delta_block_34
-  have delta_block_35 : cntP 3299 (3329 - 3299) = 6 := by decide +kernel
+    count_step 5 count_block_33
   have count_467 : Nat.count Nat.Prime 3329 = 468 :=
-    count_step 3299 3329 462 6 (by decide) (by decide) count_461 delta_block_35
-  have delta_block_36 : cntP 3329 (3457 - 3329) = 14 := by decide +kernel
+    count_step 6 count_461
   have count_block_36 : Nat.count Nat.Prime 3457 = 482 :=
-    count_step 3329 3457 468 14 (by decide) (by decide) count_467 delta_block_36
-  have delta_block_37 : cntP 3457 (3581 - 3457) = 18 := by decide +kernel
+    count_step 14 count_467
   have count_499 : Nat.count Nat.Prime 3581 = 500 :=
-    count_step 3457 3581 482 18 (by decide) (by decide) count_block_36 delta_block_37
-  have delta_block_38 : cntP 3581 (3709 - 3581) = 17 := by decide +kernel
+    count_step 18 count_block_36
   have count_block_38 : Nat.count Nat.Prime 3709 = 517 :=
-    count_step 3581 3709 500 17 (by decide) (by decide) count_499 delta_block_38
-  have delta_block_39 : cntP 3709 (3837 - 3709) = 15 := by decide +kernel
+    count_step 17 count_499
   have count_block_39 : Nat.count Nat.Prime 3837 = 532 :=
-    count_step 3709 3837 517 15 (by decide) (by decide) count_block_38 delta_block_39
-  have delta_block_40 : cntP 3837 (3965 - 3837) = 16 := by decide +kernel
+    count_step 15 count_block_38
   have count_block_40 : Nat.count Nat.Prime 3965 = 548 :=
-    count_step 3837 3965 532 16 (by decide) (by decide) count_block_39 delta_block_40
-  have delta_block_41 : cntP 3965 (4093 - 3965) = 15 := by decide +kernel
+    count_step 16 count_block_39
   have count_block_41 : Nat.count Nat.Prime 4093 = 563 :=
-    count_step 3965 4093 548 15 (by decide) (by decide) count_block_40 delta_block_41
-  have delta_block_42 : cntP 4093 (4221 - 4093) = 15 := by decide +kernel
+    count_step 15 count_block_40
   have count_block_42 : Nat.count Nat.Prime 4221 = 578 :=
-    count_step 4093 4221 563 15 (by decide) (by decide) count_block_41 delta_block_42
-  have delta_block_43 : cntP 4221 (4229 - 4221) = 0 := by decide +kernel
+    count_step 15 count_block_41
   have count_577 : Nat.count Nat.Prime 4229 = 578 :=
-    count_step 4221 4229 578 0 (by decide) (by decide) count_block_42 delta_block_43
-  have delta_block_44 : cntP 4229 (4357 - 4229) = 16 := by decide +kernel
+    count_step 0 count_block_42
   have count_block_44 : Nat.count Nat.Prime 4357 = 594 :=
-    count_step 4229 4357 578 16 (by decide) (by decide) count_577 delta_block_44
-  have delta_block_45 : cntP 4357 (4421 - 4357) = 6 := by decide +kernel
+    count_step 16 count_577
   have count_599 : Nat.count Nat.Prime 4421 = 600 :=
-    count_step 4357 4421 594 6 (by decide) (by decide) count_block_44 delta_block_45
-  have delta_block_46 : cntP 4421 (4549 - 4421) = 16 := by decide +kernel
+    count_step 6 count_block_44
   have count_block_46 : Nat.count Nat.Prime 4549 = 616 :=
-    count_step 4421 4549 600 16 (by decide) (by decide) count_599 delta_block_46
-  have delta_block_47 : cntP 4549 (4677 - 4549) = 16 := by decide +kernel
+    count_step 16 count_599
   have count_block_47 : Nat.count Nat.Prime 4677 = 632 :=
-    count_step 4549 4677 616 16 (by decide) (by decide) count_block_46 delta_block_47
-  have delta_block_48 : cntP 4677 (4805 - 4677) = 15 := by decide +kernel
+    count_step 16 count_block_46
   have count_block_48 : Nat.count Nat.Prime 4805 = 647 :=
-    count_step 4677 4805 632 15 (by decide) (by decide) count_block_47 delta_block_48
-  have delta_block_49 : cntP 4805 (4933 - 4805) = 11 := by decide +kernel
+    count_step 15 count_block_47
   have count_block_49 : Nat.count Nat.Prime 4933 = 658 :=
-    count_step 4805 4933 647 11 (by decide) (by decide) count_block_48 delta_block_49
-  have delta_block_50 : cntP 4933 (5061 - 4933) = 19 := by decide +kernel
+    count_step 11 count_block_48
   have count_block_50 : Nat.count Nat.Prime 5061 = 677 :=
-    count_step 4933 5061 658 19 (by decide) (by decide) count_block_49 delta_block_50
-  have delta_block_51 : cntP 5061 (5189 - 5061) = 13 := by decide +kernel
+    count_step 19 count_block_49
   have count_block_51 : Nat.count Nat.Prime 5189 = 690 :=
-    count_step 5061 5189 677 13 (by decide) (by decide) count_block_50 delta_block_51
-  have delta_block_52 : cntP 5189 (5317 - 5189) = 14 := by decide +kernel
+    count_step 13 count_block_50
   have count_block_52 : Nat.count Nat.Prime 5317 = 704 :=
-    count_step 5189 5317 690 14 (by decide) (by decide) count_block_51 delta_block_52
-  have delta_block_53 : cntP 5317 (5445 - 5317) = 16 := by decide +kernel
+    count_step 14 count_block_51
   have count_block_53 : Nat.count Nat.Prime 5445 = 720 :=
-    count_step 5317 5445 704 16 (by decide) (by decide) count_block_52 delta_block_53
-  have delta_block_54 : cntP 5445 (5519 - 5445) = 8 := by decide +kernel
+    count_step 16 count_block_52
   have count_727 : Nat.count Nat.Prime 5519 = 728 :=
-    count_step 5445 5519 720 8 (by decide) (by decide) count_block_53 delta_block_54
-  have delta_block_55 : cntP 5519 (5647 - 5519) = 13 := by decide +kernel
+    count_step 8 count_block_53
   have count_block_55 : Nat.count Nat.Prime 5647 = 741 :=
-    count_step 5519 5647 728 13 (by decide) (by decide) count_727 delta_block_55
-  have delta_block_56 : cntP 5647 (5657 - 5647) = 3 := by decide +kernel
+    count_step 13 count_727
   have count_743 : Nat.count Nat.Prime 5657 = 744 :=
-    count_step 5647 5657 741 3 (by decide) (by decide) count_block_55 delta_block_56
-  have delta_block_57 : cntP 5657 (5785 - 5657) = 15 := by decide +kernel
+    count_step 3 count_block_55
   have count_block_57 : Nat.count Nat.Prime 5785 = 759 :=
-    count_step 5657 5785 744 15 (by decide) (by decide) count_743 delta_block_57
-  have delta_block_58 : cntP 5785 (5913 - 5785) = 18 := by decide +kernel
+    count_step 15 count_743
   have count_block_58 : Nat.count Nat.Prime 5913 = 777 :=
-    count_step 5785 5913 759 18 (by decide) (by decide) count_block_57 delta_block_58
-  have delta_block_59 : cntP 5913 (6041 - 5913) = 10 := by decide +kernel
+    count_step 18 count_block_57
   have count_block_59 : Nat.count Nat.Prime 6041 = 787 :=
-    count_step 5913 6041 777 10 (by decide) (by decide) count_block_58 delta_block_59
-  have delta_block_60 : cntP 6041 (6131 - 6041) = 11 := by decide +kernel
+    count_step 10 count_block_58
   have count_797 : Nat.count Nat.Prime 6131 = 798 :=
-    count_step 6041 6131 787 11 (by decide) (by decide) count_block_59 delta_block_60
-  have delta_block_61 : cntP 6131 (6259 - 6131) = 15 := by decide +kernel
+    count_step 11 count_block_59
   have count_block_61 : Nat.count Nat.Prime 6259 = 813 :=
-    count_step 6131 6259 798 15 (by decide) (by decide) count_797 delta_block_61
-  have delta_block_62 : cntP 6259 (6387 - 6259) = 19 := by decide +kernel
+    count_step 15 count_797
   have count_block_62 : Nat.count Nat.Prime 6387 = 832 :=
-    count_step 6259 6387 813 19 (by decide) (by decide) count_block_61 delta_block_62
-  have delta_block_63 : cntP 6387 (6515 - 6387) = 10 := by decide +kernel
+    count_step 19 count_block_61
   have count_block_63 : Nat.count Nat.Prime 6515 = 842 :=
-    count_step 6387 6515 832 10 (by decide) (by decide) count_block_62 delta_block_63
-  have delta_block_64 : cntP 6515 (6643 - 6515) = 14 := by decide +kernel
+    count_step 10 count_block_62
   have count_block_64 : Nat.count Nat.Prime 6643 = 856 :=
-    count_step 6515 6643 842 14 (by decide) (by decide) count_block_63 delta_block_64
-  have delta_block_65 : cntP 6643 (6771 - 6643) = 15 := by decide +kernel
+    count_step 14 count_block_63
   have count_block_65 : Nat.count Nat.Prime 6771 = 871 :=
-    count_step 6643 6771 856 15 (by decide) (by decide) count_block_64 delta_block_65
-  have delta_block_66 : cntP 6771 (6899 - 6771) = 15 := by decide +kernel
+    count_step 15 count_block_64
   have count_block_66 : Nat.count Nat.Prime 6899 = 886 :=
-    count_step 6771 6899 871 15 (by decide) (by decide) count_block_65 delta_block_66
-  have delta_block_67 : cntP 6899 (7027 - 6899) = 17 := by decide +kernel
+    count_step 15 count_block_65
   have count_block_67 : Nat.count Nat.Prime 7027 = 903 :=
-    count_step 6899 7027 886 17 (by decide) (by decide) count_block_66 delta_block_67
-  have delta_block_68 : cntP 7027 (7155 - 7027) = 12 := by decide +kernel
+    count_step 17 count_block_66
   have count_block_68 : Nat.count Nat.Prime 7155 = 915 :=
-    count_step 7027 7155 903 12 (by decide) (by decide) count_block_67 delta_block_68
-  have delta_block_69 : cntP 7155 (7211 - 7155) = 5 := by decide +kernel
+    count_step 12 count_block_67
   have count_919 : Nat.count Nat.Prime 7211 = 920 :=
-    count_step 7155 7211 915 5 (by decide) (by decide) count_block_68 delta_block_69
-  have delta_block_70 : cntP 7211 (7307 - 7211) = 10 := by decide +kernel
+    count_step 5 count_block_68
   have count_929 : Nat.count Nat.Prime 7307 = 930 :=
-    count_step 7211 7307 920 10 (by decide) (by decide) count_919 delta_block_70
-  have delta_block_71 : cntP 7307 (7435 - 7307) = 12 := by decide +kernel
+    count_step 10 count_919
   have count_block_71 : Nat.count Nat.Prime 7435 = 942 :=
-    count_step 7307 7435 930 12 (by decide) (by decide) count_929 delta_block_71
-  have delta_block_72 : cntP 7435 (7563 - 7435) = 18 := by decide +kernel
+    count_step 12 count_929
   have count_block_72 : Nat.count Nat.Prime 7563 = 960 :=
-    count_step 7435 7563 942 18 (by decide) (by decide) count_block_71 delta_block_72
-  have delta_block_73 : cntP 7563 (7691 - 7563) = 15 := by decide +kernel
+    count_step 18 count_block_71
   have count_block_73 : Nat.count Nat.Prime 7691 = 975 :=
-    count_step 7563 7691 960 15 (by decide) (by decide) count_block_72 delta_block_73
-  have delta_block_74 : cntP 7691 (7819 - 7691) = 13 := by decide +kernel
+    count_step 15 count_block_72
   have count_block_74 : Nat.count Nat.Prime 7819 = 988 :=
-    count_step 7691 7819 975 13 (by decide) (by decide) count_block_73 delta_block_74
-  have delta_block_75 : cntP 7819 (7947 - 7819) = 15 := by decide +kernel
+    count_step 13 count_block_73
   have count_block_75 : Nat.count Nat.Prime 7947 = 1003 :=
-    count_step 7819 7947 988 15 (by decide) (by decide) count_block_74 delta_block_75
-  have delta_block_76 : cntP 7947 (8075 - 7947) = 11 := by decide +kernel
+    count_step 15 count_block_74
   have count_block_76 : Nat.count Nat.Prime 8075 = 1014 :=
-    count_step 7947 8075 1003 11 (by decide) (by decide) count_block_75 delta_block_76
-  have delta_block_77 : cntP 8075 (8203 - 8075) = 14 := by decide +kernel
+    count_step 11 count_block_75
   have count_block_77 : Nat.count Nat.Prime 8203 = 1028 :=
-    count_step 8075 8203 1014 14 (by decide) (by decide) count_block_76 delta_block_77
-  have delta_block_78 : cntP 8203 (8331 - 8203) = 17 := by decide +kernel
+    count_step 14 count_block_76
   have count_block_78 : Nat.count Nat.Prime 8331 = 1045 :=
-    count_step 8203 8331 1028 17 (by decide) (by decide) count_block_77 delta_block_78
-  have delta_block_79 : cntP 8331 (8459 - 8331) = 12 := by decide +kernel
+    count_step 17 count_block_77
   have count_block_79 : Nat.count Nat.Prime 8459 = 1057 :=
-    count_step 8331 8459 1045 12 (by decide) (by decide) count_block_78 delta_block_79
-  have delta_block_80 : cntP 8459 (8587 - 8459) = 12 := by decide +kernel
+    count_step 12 count_block_78
   have count_block_80 : Nat.count Nat.Prime 8587 = 1069 :=
-    count_step 8459 8587 1057 12 (by decide) (by decide) count_block_79 delta_block_80
-  have delta_block_81 : cntP 8587 (8715 - 8587) = 17 := by decide +kernel
+    count_step 12 count_block_79
   have count_block_81 : Nat.count Nat.Prime 8715 = 1086 :=
-    count_step 8587 8715 1069 17 (by decide) (by decide) count_block_80 delta_block_81
-  have delta_block_82 : cntP 8715 (8843 - 8715) = 16 := by decide +kernel
+    count_step 17 count_block_80
   have count_block_82 : Nat.count Nat.Prime 8843 = 1102 :=
-    count_step 8715 8843 1086 16 (by decide) (by decide) count_block_81 delta_block_82
-  have delta_block_83 : cntP 8843 (8971 - 8843) = 13 := by decide +kernel
+    count_step 16 count_block_81
   have count_block_83 : Nat.count Nat.Prime 8971 = 1115 :=
-    count_step 8843 8971 1102 13 (by decide) (by decide) count_block_82 delta_block_83
-  have delta_block_84 : cntP 8971 (9099 - 8971) = 13 := by decide +kernel
+    count_step 13 count_block_82
   have count_block_84 : Nat.count Nat.Prime 9099 = 1128 :=
-    count_step 8971 9099 1115 13 (by decide) (by decide) count_block_83 delta_block_84
-  have delta_block_85 : cntP 9099 (9227 - 9099) = 15 := by decide +kernel
+    count_step 13 count_block_83
   have count_block_85 : Nat.count Nat.Prime 9227 = 1143 :=
-    count_step 9099 9227 1128 15 (by decide) (by decide) count_block_84 delta_block_85
-  have delta_block_86 : cntP 9227 (9355 - 9227) = 15 := by decide +kernel
+    count_step 15 count_block_84
   have count_block_86 : Nat.count Nat.Prime 9355 = 1158 :=
-    count_step 9227 9355 1143 15 (by decide) (by decide) count_block_85 delta_block_86
-  have delta_block_87 : cntP 9355 (9483 - 9355) = 17 := by decide +kernel
+    count_step 15 count_block_85
   have count_block_87 : Nat.count Nat.Prime 9483 = 1175 :=
-    count_step 9355 9483 1158 17 (by decide) (by decide) count_block_86 delta_block_87
-  have delta_block_88 : cntP 9483 (9611 - 9483) = 10 := by decide +kernel
+    count_step 17 count_block_86
   have count_block_88 : Nat.count Nat.Prime 9611 = 1185 :=
-    count_step 9483 9611 1175 10 (by decide) (by decide) count_block_87 delta_block_88
-  have delta_block_89 : cntP 9611 (9629 - 9611) = 3 := by decide +kernel
+    count_step 10 count_block_87
   have count_1187 : Nat.count Nat.Prime 9629 = 1188 :=
-    count_step 9611 9629 1185 3 (by decide) (by decide) count_block_88 delta_block_89
-  have delta_block_90 : cntP 9629 (9757 - 9629) = 15 := by decide +kernel
+    count_step 3 count_block_88
   have count_block_90 : Nat.count Nat.Prime 9757 = 1203 :=
-    count_step 9629 9757 1188 15 (by decide) (by decide) count_1187 delta_block_90
-  have delta_block_91 : cntP 9757 (9885 - 9757) = 16 := by decide +kernel
+    count_step 15 count_1187
   have count_block_91 : Nat.count Nat.Prime 9885 = 1219 :=
-    count_step 9757 9885 1203 16 (by decide) (by decide) count_block_90 delta_block_91
-  have delta_block_92 : cntP 9885 (10013 - 9885) = 12 := by decide +kernel
+    count_step 16 count_block_90
   have count_block_92 : Nat.count Nat.Prime 10013 = 1231 :=
-    count_step 9885 10013 1219 12 (by decide) (by decide) count_block_91 delta_block_92
-  have delta_block_93 : cntP 10013 (10141 - 10013) = 13 := by decide +kernel
+    count_step 12 count_block_91
   have count_block_93 : Nat.count Nat.Prime 10141 = 1244 :=
-    count_step 10013 10141 1231 13 (by decide) (by decide) count_block_92 delta_block_93
-  have delta_block_94 : cntP 10141 (10269 - 10141) = 15 := by decide +kernel
+    count_step 13 count_block_92
   have count_block_94 : Nat.count Nat.Prime 10269 = 1259 :=
-    count_step 10141 10269 1244 15 (by decide) (by decide) count_block_93 delta_block_94
-  have delta_block_95 : cntP 10269 (10397 - 10269) = 14 := by decide +kernel
+    count_step 15 count_block_93
   have count_block_95 : Nat.count Nat.Prime 10397 = 1273 :=
-    count_step 10269 10397 1259 14 (by decide) (by decide) count_block_94 delta_block_95
-  have delta_block_96 : cntP 10397 (10525 - 10397) = 13 := by decide +kernel
+    count_step 14 count_block_94
   have count_block_96 : Nat.count Nat.Prime 10525 = 1286 :=
-    count_step 10397 10525 1273 13 (by decide) (by decide) count_block_95 delta_block_96
-  have delta_block_97 : cntP 10525 (10653 - 10525) = 13 := by decide +kernel
+    count_step 13 count_block_95
   have count_block_97 : Nat.count Nat.Prime 10653 = 1299 :=
-    count_step 10525 10653 1286 13 (by decide) (by decide) count_block_96 delta_block_97
-  have delta_block_98 : cntP 10653 (10709 - 10653) = 5 := by decide +kernel
+    count_step 13 count_block_96
   have count_1303 : Nat.count Nat.Prime 10709 = 1304 :=
-    count_step 10653 10709 1299 5 (by decide) (by decide) count_block_97 delta_block_98
-  have delta_block_99 : cntP 10709 (10837 - 10709) = 12 := by decide +kernel
+    count_step 5 count_block_97
   have count_block_99 : Nat.count Nat.Prime 10837 = 1316 :=
-    count_step 10709 10837 1304 12 (by decide) (by decide) count_1303 delta_block_99
-  have delta_block_100 : cntP 10837 (10965 - 10837) = 15 := by decide +kernel
+    count_step 12 count_1303
   have count_block_100 : Nat.count Nat.Prime 10965 = 1331 :=
-    count_step 10837 10965 1316 15 (by decide) (by decide) count_block_99 delta_block_100
-  have delta_block_101 : cntP 10965 (11093 - 10965) = 13 := by decide +kernel
+    count_step 15 count_block_99
   have count_block_101 : Nat.count Nat.Prime 11093 = 1344 :=
-    count_step 10965 11093 1331 13 (by decide) (by decide) count_block_100 delta_block_101
-  have delta_block_102 : cntP 11093 (11221 - 11093) = 13 := by decide +kernel
+    count_step 13 count_block_100
   have count_block_102 : Nat.count Nat.Prime 11221 = 1357 :=
-    count_step 11093 11221 1344 13 (by decide) (by decide) count_block_101 delta_block_102
-  have delta_block_103 : cntP 11221 (11349 - 11221) = 13 := by decide +kernel
+    count_step 13 count_block_101
   have count_block_103 : Nat.count Nat.Prime 11349 = 1370 :=
-    count_step 11221 11349 1357 13 (by decide) (by decide) count_block_102 delta_block_103
-  have delta_block_104 : cntP 11349 (11477 - 11349) = 13 := by decide +kernel
+    count_step 13 count_block_102
   have count_block_104 : Nat.count Nat.Prime 11477 = 1383 :=
-    count_step 11349 11477 1370 13 (by decide) (by decide) count_block_103 delta_block_104
-  have delta_block_105 : cntP 11477 (11605 - 11477) = 13 := by decide +kernel
+    count_step 13 count_block_103
   have count_block_105 : Nat.count Nat.Prime 11605 = 1396 :=
-    count_step 11477 11605 1383 13 (by decide) (by decide) count_block_104 delta_block_105
-  have delta_block_106 : cntP 11605 (11733 - 11605) = 12 := by decide +kernel
+    count_step 13 count_block_104
   have count_block_106 : Nat.count Nat.Prime 11733 = 1408 :=
-    count_step 11605 11733 1396 12 (by decide) (by decide) count_block_105 delta_block_106
-  have delta_block_107 : cntP 11733 (11861 - 11733) = 13 := by decide +kernel
+    count_step 12 count_block_105
   have count_block_107 : Nat.count Nat.Prime 11861 = 1421 :=
-    count_step 11733 11861 1408 13 (by decide) (by decide) count_block_106 delta_block_107
-  have delta_block_108 : cntP 11861 (11939 - 11861) = 9 := by decide +kernel
+    count_step 13 count_block_106
   have count_1429 : Nat.count Nat.Prime 11939 = 1430 :=
-    count_step 11861 11939 1421 9 (by decide) (by decide) count_block_107 delta_block_108
-  have delta_block_109 : cntP 11939 (12067 - 11939) = 14 := by decide +kernel
+    count_step 9 count_block_107
   have count_block_109 : Nat.count Nat.Prime 12067 = 1444 :=
-    count_step 11939 12067 1430 14 (by decide) (by decide) count_1429 delta_block_109
-  have delta_block_110 : cntP 12067 (12107 - 12067) = 4 := by decide +kernel
+    count_step 14 count_1429
   have count_1447 : Nat.count Nat.Prime 12107 = 1448 :=
-    count_step 12067 12107 1444 4 (by decide) (by decide) count_block_109 delta_block_110
+    count_step 4 count_block_109
   exact ⟨count_3, count_5, count_11, count_31, count_41, count_43, count_47, count_67, count_79, count_107, count_199, count_223, count_251, count_263, count_311, count_313, count_461, count_467, count_499, count_577, count_599, count_727, count_743, count_797, count_919, count_929, count_1187, count_1303, count_1429, count_1447⟩
 
 lemma count_3 : Nat.count Nat.Prime 11 = 4 := count_all.1
@@ -554,123 +443,123 @@ end NthCert
 
 theorem nth_3 : Nat.nth Nat.Prime (3 + 1) = 11 := by
   rw [show 3 + 1 = Nat.count Nat.Prime 11 from NthCert.count_3.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 11 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 11)
 
 theorem nth_5 : Nat.nth Nat.Prime (5 + 1) = 17 := by
   rw [show 5 + 1 = Nat.count Nat.Prime 17 from NthCert.count_5.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 17 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 17)
 
 theorem nth_11 : Nat.nth Nat.Prime (11 + 1) = 41 := by
   rw [show 11 + 1 = Nat.count Nat.Prime 41 from NthCert.count_11.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 41 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 41)
 
 theorem nth_31 : Nat.nth Nat.Prime (31 + 1) = 137 := by
   rw [show 31 + 1 = Nat.count Nat.Prime 137 from NthCert.count_31.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 137 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 137)
 
 theorem nth_41 : Nat.nth Nat.Prime (41 + 1) = 191 := by
   rw [show 41 + 1 = Nat.count Nat.Prime 191 from NthCert.count_41.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 191 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 191)
 
 theorem nth_43 : Nat.nth Nat.Prime (43 + 1) = 197 := by
   rw [show 43 + 1 = Nat.count Nat.Prime 197 from NthCert.count_43.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 197 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 197)
 
 theorem nth_47 : Nat.nth Nat.Prime (47 + 1) = 227 := by
   rw [show 47 + 1 = Nat.count Nat.Prime 227 from NthCert.count_47.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 227 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 227)
 
 theorem nth_67 : Nat.nth Nat.Prime (67 + 1) = 347 := by
   rw [show 67 + 1 = Nat.count Nat.Prime 347 from NthCert.count_67.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 347 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 347)
 
 theorem nth_79 : Nat.nth Nat.Prime (79 + 1) = 419 := by
   rw [show 79 + 1 = Nat.count Nat.Prime 419 from NthCert.count_79.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 419 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 419)
 
 theorem nth_107 : Nat.nth Nat.Prime (107 + 1) = 599 := by
   rw [show 107 + 1 = Nat.count Nat.Prime 599 from NthCert.count_107.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 599 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 599)
 
 theorem nth_199 : Nat.nth Nat.Prime (199 + 1) = 1229 := by
   rw [show 199 + 1 = Nat.count Nat.Prime 1229 from NthCert.count_199.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 1229 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 1229)
 
 theorem nth_223 : Nat.nth Nat.Prime (223 + 1) = 1427 := by
   rw [show 223 + 1 = Nat.count Nat.Prime 1427 from NthCert.count_223.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 1427 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 1427)
 
 theorem nth_251 : Nat.nth Nat.Prime (251 + 1) = 1607 := by
   rw [show 251 + 1 = Nat.count Nat.Prime 1607 from NthCert.count_251.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 1607 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 1607)
 
 theorem nth_263 : Nat.nth Nat.Prime (263 + 1) = 1697 := by
   rw [show 263 + 1 = Nat.count Nat.Prime 1697 from NthCert.count_263.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 1697 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 1697)
 
 theorem nth_311 : Nat.nth Nat.Prime (311 + 1) = 2081 := by
   rw [show 311 + 1 = Nat.count Nat.Prime 2081 from NthCert.count_311.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 2081 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 2081)
 
 theorem nth_313 : Nat.nth Nat.Prime (313 + 1) = 2087 := by
   rw [show 313 + 1 = Nat.count Nat.Prime 2087 from NthCert.count_313.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 2087 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 2087)
 
 theorem nth_461 : Nat.nth Nat.Prime (461 + 1) = 3299 := by
   rw [show 461 + 1 = Nat.count Nat.Prime 3299 from NthCert.count_461.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 3299 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 3299)
 
 theorem nth_467 : Nat.nth Nat.Prime (467 + 1) = 3329 := by
   rw [show 467 + 1 = Nat.count Nat.Prime 3329 from NthCert.count_467.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 3329 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 3329)
 
 theorem nth_499 : Nat.nth Nat.Prime (499 + 1) = 3581 := by
   rw [show 499 + 1 = Nat.count Nat.Prime 3581 from NthCert.count_499.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 3581 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 3581)
 
 theorem nth_577 : Nat.nth Nat.Prime (577 + 1) = 4229 := by
   rw [show 577 + 1 = Nat.count Nat.Prime 4229 from NthCert.count_577.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 4229 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 4229)
 
 theorem nth_599 : Nat.nth Nat.Prime (599 + 1) = 4421 := by
   rw [show 599 + 1 = Nat.count Nat.Prime 4421 from NthCert.count_599.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 4421 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 4421)
 
 theorem nth_727 : Nat.nth Nat.Prime (727 + 1) = 5519 := by
   rw [show 727 + 1 = Nat.count Nat.Prime 5519 from NthCert.count_727.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 5519 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 5519)
 
 theorem nth_743 : Nat.nth Nat.Prime (743 + 1) = 5657 := by
   rw [show 743 + 1 = Nat.count Nat.Prime 5657 from NthCert.count_743.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 5657 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 5657)
 
 theorem nth_797 : Nat.nth Nat.Prime (797 + 1) = 6131 := by
   rw [show 797 + 1 = Nat.count Nat.Prime 6131 from NthCert.count_797.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 6131 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 6131)
 
 theorem nth_919 : Nat.nth Nat.Prime (919 + 1) = 7211 := by
   rw [show 919 + 1 = Nat.count Nat.Prime 7211 from NthCert.count_919.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 7211 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 7211)
 
 theorem nth_929 : Nat.nth Nat.Prime (929 + 1) = 7307 := by
   rw [show 929 + 1 = Nat.count Nat.Prime 7307 from NthCert.count_929.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 7307 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 7307)
 
 theorem nth_1187 : Nat.nth Nat.Prime (1187 + 1) = 9629 := by
   rw [show 1187 + 1 = Nat.count Nat.Prime 9629 from NthCert.count_1187.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 9629 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 9629)
 
 theorem nth_1303 : Nat.nth Nat.Prime (1303 + 1) = 10709 := by
   rw [show 1303 + 1 = Nat.count Nat.Prime 10709 from NthCert.count_1303.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 10709 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 10709)
 
 theorem nth_1429 : Nat.nth Nat.Prime (1429 + 1) = 11939 := by
   rw [show 1429 + 1 = Nat.count Nat.Prime 11939 from NthCert.count_1429.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 11939 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 11939)
 
 theorem nth_1447 : Nat.nth Nat.Prime (1447 + 1) = 12107 := by
   rw [show 1447 + 1 = Nat.count Nat.Prime 12107 from NthCert.count_1447.symm]
-  exact Nat.nth_count ((NthCert.isP_iff 12107 (by decide)).mp (by decide +kernel))
+  exact Nat.nth_count (NthCert.pr 12107)
 
 end OMA.A236566CheckedRange
 
@@ -721,66 +610,66 @@ theorem supported_primes (p : ℕ) (hp : p ∈ supported) :
     p.Prime ∧ (nthValue p + 2).Prime := by
   simp only [supported, Finset.mem_insert, Finset.mem_singleton] at hp
   rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact ⟨(NthCert.isP_iff 3 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 3 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 5 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 5 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 11 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 11 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 31 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 31 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 41 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 41 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 43 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 43 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 47 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 47 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 67 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 67 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 79 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 79 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 107 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 107 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 199 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 199 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 223 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 223 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 251 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 251 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 263 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 263 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 311 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 311 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 313 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 313 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 461 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 461 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 467 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 467 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 499 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 499 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 577 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 577 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 599 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 599 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 727 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 727 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 743 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 743 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 797 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 797 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 919 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 919 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 929 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 929 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 1187 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 1187 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 1303 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 1303 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 1429 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 1429 + 2) (by decide)).mp (by decide +kernel)⟩
-  · exact ⟨(NthCert.isP_iff 1447 (by decide)).mp (by decide +kernel),
-      (NthCert.isP_iff (nthValue 1447 + 2) (by decide)).mp (by decide +kernel)⟩
+  · exact ⟨NthCert.pr 3,
+      NthCert.pr (nthValue 3 + 2)⟩
+  · exact ⟨NthCert.pr 5,
+      NthCert.pr (nthValue 5 + 2)⟩
+  · exact ⟨NthCert.pr 11,
+      NthCert.pr (nthValue 11 + 2)⟩
+  · exact ⟨NthCert.pr 31,
+      NthCert.pr (nthValue 31 + 2)⟩
+  · exact ⟨NthCert.pr 41,
+      NthCert.pr (nthValue 41 + 2)⟩
+  · exact ⟨NthCert.pr 43,
+      NthCert.pr (nthValue 43 + 2)⟩
+  · exact ⟨NthCert.pr 47,
+      NthCert.pr (nthValue 47 + 2)⟩
+  · exact ⟨NthCert.pr 67,
+      NthCert.pr (nthValue 67 + 2)⟩
+  · exact ⟨NthCert.pr 79,
+      NthCert.pr (nthValue 79 + 2)⟩
+  · exact ⟨NthCert.pr 107,
+      NthCert.pr (nthValue 107 + 2)⟩
+  · exact ⟨NthCert.pr 199,
+      NthCert.pr (nthValue 199 + 2)⟩
+  · exact ⟨NthCert.pr 223,
+      NthCert.pr (nthValue 223 + 2)⟩
+  · exact ⟨NthCert.pr 251,
+      NthCert.pr (nthValue 251 + 2)⟩
+  · exact ⟨NthCert.pr 263,
+      NthCert.pr (nthValue 263 + 2)⟩
+  · exact ⟨NthCert.pr 311,
+      NthCert.pr (nthValue 311 + 2)⟩
+  · exact ⟨NthCert.pr 313,
+      NthCert.pr (nthValue 313 + 2)⟩
+  · exact ⟨NthCert.pr 461,
+      NthCert.pr (nthValue 461 + 2)⟩
+  · exact ⟨NthCert.pr 467,
+      NthCert.pr (nthValue 467 + 2)⟩
+  · exact ⟨NthCert.pr 499,
+      NthCert.pr (nthValue 499 + 2)⟩
+  · exact ⟨NthCert.pr 577,
+      NthCert.pr (nthValue 577 + 2)⟩
+  · exact ⟨NthCert.pr 599,
+      NthCert.pr (nthValue 599 + 2)⟩
+  · exact ⟨NthCert.pr 727,
+      NthCert.pr (nthValue 727 + 2)⟩
+  · exact ⟨NthCert.pr 743,
+      NthCert.pr (nthValue 743 + 2)⟩
+  · exact ⟨NthCert.pr 797,
+      NthCert.pr (nthValue 797 + 2)⟩
+  · exact ⟨NthCert.pr 919,
+      NthCert.pr (nthValue 919 + 2)⟩
+  · exact ⟨NthCert.pr 929,
+      NthCert.pr (nthValue 929 + 2)⟩
+  · exact ⟨NthCert.pr 1187,
+      NthCert.pr (nthValue 1187 + 2)⟩
+  · exact ⟨NthCert.pr 1303,
+      NthCert.pr (nthValue 1303 + 2)⟩
+  · exact ⟨NthCert.pr 1429,
+      NthCert.pr (nthValue 1429 + 2)⟩
+  · exact ⟨NthCert.pr 1447,
+      NthCert.pr (nthValue 1447 + 2)⟩
 
 def goodB (n : ℕ) (w : ℕ × ℕ) : Bool :=
   decide (w.1 ∈ supported) && (decide (w.2 < 12769) &&
@@ -1376,170 +1265,170 @@ theorem ok79 : checkList 3981 w79 = true := allRowsChecked.2.2.2.2.2.2.2.2.2.2.2
 
 theorem chunk {ws : List (ℕ × ℕ)} {s L n : ℕ}
     (hok : checkList s ws = true) (hlen : ws.length = L)
-    (h1 : s ≤ n) (h2 : n < s + L) : ∃ w, goodB n w = true := by
+    (h1 : s ≤ n := by omega) (h2 : n < s + L := by omega) : ∃ w, goodB n w = true := by
   obtain ⟨w, hw⟩ := checkList_sound ws s hok (n - s) (by omega)
   exact ⟨w, by rwa [show s + (n - s) = n by omega] at hw⟩
 
 theorem cover (n : ℕ) (h1 : 31 ≤ n) (h2 : n ≤ 4000) : ∃ w, goodB n w = true := by
   by_cases c0 : n < 81
-  · exact chunk ok0 len0 (by omega) (by omega)
+  · exact chunk ok0 len0
   by_cases c1 : n < 131
-  · exact chunk ok1 len1 (by omega) (by omega)
+  · exact chunk ok1 len1
   by_cases c2 : n < 181
-  · exact chunk ok2 len2 (by omega) (by omega)
+  · exact chunk ok2 len2
   by_cases c3 : n < 231
-  · exact chunk ok3 len3 (by omega) (by omega)
+  · exact chunk ok3 len3
   by_cases c4 : n < 281
-  · exact chunk ok4 len4 (by omega) (by omega)
+  · exact chunk ok4 len4
   by_cases c5 : n < 331
-  · exact chunk ok5 len5 (by omega) (by omega)
+  · exact chunk ok5 len5
   by_cases c6 : n < 381
-  · exact chunk ok6 len6 (by omega) (by omega)
+  · exact chunk ok6 len6
   by_cases c7 : n < 431
-  · exact chunk ok7 len7 (by omega) (by omega)
+  · exact chunk ok7 len7
   by_cases c8 : n < 481
-  · exact chunk ok8 len8 (by omega) (by omega)
+  · exact chunk ok8 len8
   by_cases c9 : n < 531
-  · exact chunk ok9 len9 (by omega) (by omega)
+  · exact chunk ok9 len9
   by_cases c10 : n < 581
-  · exact chunk ok10 len10 (by omega) (by omega)
+  · exact chunk ok10 len10
   by_cases c11 : n < 631
-  · exact chunk ok11 len11 (by omega) (by omega)
+  · exact chunk ok11 len11
   by_cases c12 : n < 681
-  · exact chunk ok12 len12 (by omega) (by omega)
+  · exact chunk ok12 len12
   by_cases c13 : n < 731
-  · exact chunk ok13 len13 (by omega) (by omega)
+  · exact chunk ok13 len13
   by_cases c14 : n < 781
-  · exact chunk ok14 len14 (by omega) (by omega)
+  · exact chunk ok14 len14
   by_cases c15 : n < 831
-  · exact chunk ok15 len15 (by omega) (by omega)
+  · exact chunk ok15 len15
   by_cases c16 : n < 881
-  · exact chunk ok16 len16 (by omega) (by omega)
+  · exact chunk ok16 len16
   by_cases c17 : n < 931
-  · exact chunk ok17 len17 (by omega) (by omega)
+  · exact chunk ok17 len17
   by_cases c18 : n < 981
-  · exact chunk ok18 len18 (by omega) (by omega)
+  · exact chunk ok18 len18
   by_cases c19 : n < 1031
-  · exact chunk ok19 len19 (by omega) (by omega)
+  · exact chunk ok19 len19
   by_cases c20 : n < 1081
-  · exact chunk ok20 len20 (by omega) (by omega)
+  · exact chunk ok20 len20
   by_cases c21 : n < 1131
-  · exact chunk ok21 len21 (by omega) (by omega)
+  · exact chunk ok21 len21
   by_cases c22 : n < 1181
-  · exact chunk ok22 len22 (by omega) (by omega)
+  · exact chunk ok22 len22
   by_cases c23 : n < 1231
-  · exact chunk ok23 len23 (by omega) (by omega)
+  · exact chunk ok23 len23
   by_cases c24 : n < 1281
-  · exact chunk ok24 len24 (by omega) (by omega)
+  · exact chunk ok24 len24
   by_cases c25 : n < 1331
-  · exact chunk ok25 len25 (by omega) (by omega)
+  · exact chunk ok25 len25
   by_cases c26 : n < 1381
-  · exact chunk ok26 len26 (by omega) (by omega)
+  · exact chunk ok26 len26
   by_cases c27 : n < 1431
-  · exact chunk ok27 len27 (by omega) (by omega)
+  · exact chunk ok27 len27
   by_cases c28 : n < 1481
-  · exact chunk ok28 len28 (by omega) (by omega)
+  · exact chunk ok28 len28
   by_cases c29 : n < 1531
-  · exact chunk ok29 len29 (by omega) (by omega)
+  · exact chunk ok29 len29
   by_cases c30 : n < 1581
-  · exact chunk ok30 len30 (by omega) (by omega)
+  · exact chunk ok30 len30
   by_cases c31 : n < 1631
-  · exact chunk ok31 len31 (by omega) (by omega)
+  · exact chunk ok31 len31
   by_cases c32 : n < 1681
-  · exact chunk ok32 len32 (by omega) (by omega)
+  · exact chunk ok32 len32
   by_cases c33 : n < 1731
-  · exact chunk ok33 len33 (by omega) (by omega)
+  · exact chunk ok33 len33
   by_cases c34 : n < 1781
-  · exact chunk ok34 len34 (by omega) (by omega)
+  · exact chunk ok34 len34
   by_cases c35 : n < 1831
-  · exact chunk ok35 len35 (by omega) (by omega)
+  · exact chunk ok35 len35
   by_cases c36 : n < 1881
-  · exact chunk ok36 len36 (by omega) (by omega)
+  · exact chunk ok36 len36
   by_cases c37 : n < 1931
-  · exact chunk ok37 len37 (by omega) (by omega)
+  · exact chunk ok37 len37
   by_cases c38 : n < 1981
-  · exact chunk ok38 len38 (by omega) (by omega)
+  · exact chunk ok38 len38
   by_cases c39 : n < 2031
-  · exact chunk ok39 len39 (by omega) (by omega)
+  · exact chunk ok39 len39
   by_cases c40 : n < 2081
-  · exact chunk ok40 len40 (by omega) (by omega)
+  · exact chunk ok40 len40
   by_cases c41 : n < 2131
-  · exact chunk ok41 len41 (by omega) (by omega)
+  · exact chunk ok41 len41
   by_cases c42 : n < 2181
-  · exact chunk ok42 len42 (by omega) (by omega)
+  · exact chunk ok42 len42
   by_cases c43 : n < 2231
-  · exact chunk ok43 len43 (by omega) (by omega)
+  · exact chunk ok43 len43
   by_cases c44 : n < 2281
-  · exact chunk ok44 len44 (by omega) (by omega)
+  · exact chunk ok44 len44
   by_cases c45 : n < 2331
-  · exact chunk ok45 len45 (by omega) (by omega)
+  · exact chunk ok45 len45
   by_cases c46 : n < 2381
-  · exact chunk ok46 len46 (by omega) (by omega)
+  · exact chunk ok46 len46
   by_cases c47 : n < 2431
-  · exact chunk ok47 len47 (by omega) (by omega)
+  · exact chunk ok47 len47
   by_cases c48 : n < 2481
-  · exact chunk ok48 len48 (by omega) (by omega)
+  · exact chunk ok48 len48
   by_cases c49 : n < 2531
-  · exact chunk ok49 len49 (by omega) (by omega)
+  · exact chunk ok49 len49
   by_cases c50 : n < 2581
-  · exact chunk ok50 len50 (by omega) (by omega)
+  · exact chunk ok50 len50
   by_cases c51 : n < 2631
-  · exact chunk ok51 len51 (by omega) (by omega)
+  · exact chunk ok51 len51
   by_cases c52 : n < 2681
-  · exact chunk ok52 len52 (by omega) (by omega)
+  · exact chunk ok52 len52
   by_cases c53 : n < 2731
-  · exact chunk ok53 len53 (by omega) (by omega)
+  · exact chunk ok53 len53
   by_cases c54 : n < 2781
-  · exact chunk ok54 len54 (by omega) (by omega)
+  · exact chunk ok54 len54
   by_cases c55 : n < 2831
-  · exact chunk ok55 len55 (by omega) (by omega)
+  · exact chunk ok55 len55
   by_cases c56 : n < 2881
-  · exact chunk ok56 len56 (by omega) (by omega)
+  · exact chunk ok56 len56
   by_cases c57 : n < 2931
-  · exact chunk ok57 len57 (by omega) (by omega)
+  · exact chunk ok57 len57
   by_cases c58 : n < 2981
-  · exact chunk ok58 len58 (by omega) (by omega)
+  · exact chunk ok58 len58
   by_cases c59 : n < 3031
-  · exact chunk ok59 len59 (by omega) (by omega)
+  · exact chunk ok59 len59
   by_cases c60 : n < 3081
-  · exact chunk ok60 len60 (by omega) (by omega)
+  · exact chunk ok60 len60
   by_cases c61 : n < 3131
-  · exact chunk ok61 len61 (by omega) (by omega)
+  · exact chunk ok61 len61
   by_cases c62 : n < 3181
-  · exact chunk ok62 len62 (by omega) (by omega)
+  · exact chunk ok62 len62
   by_cases c63 : n < 3231
-  · exact chunk ok63 len63 (by omega) (by omega)
+  · exact chunk ok63 len63
   by_cases c64 : n < 3281
-  · exact chunk ok64 len64 (by omega) (by omega)
+  · exact chunk ok64 len64
   by_cases c65 : n < 3331
-  · exact chunk ok65 len65 (by omega) (by omega)
+  · exact chunk ok65 len65
   by_cases c66 : n < 3381
-  · exact chunk ok66 len66 (by omega) (by omega)
+  · exact chunk ok66 len66
   by_cases c67 : n < 3431
-  · exact chunk ok67 len67 (by omega) (by omega)
+  · exact chunk ok67 len67
   by_cases c68 : n < 3481
-  · exact chunk ok68 len68 (by omega) (by omega)
+  · exact chunk ok68 len68
   by_cases c69 : n < 3531
-  · exact chunk ok69 len69 (by omega) (by omega)
+  · exact chunk ok69 len69
   by_cases c70 : n < 3581
-  · exact chunk ok70 len70 (by omega) (by omega)
+  · exact chunk ok70 len70
   by_cases c71 : n < 3631
-  · exact chunk ok71 len71 (by omega) (by omega)
+  · exact chunk ok71 len71
   by_cases c72 : n < 3681
-  · exact chunk ok72 len72 (by omega) (by omega)
+  · exact chunk ok72 len72
   by_cases c73 : n < 3731
-  · exact chunk ok73 len73 (by omega) (by omega)
+  · exact chunk ok73 len73
   by_cases c74 : n < 3781
-  · exact chunk ok74 len74 (by omega) (by omega)
+  · exact chunk ok74 len74
   by_cases c75 : n < 3831
-  · exact chunk ok75 len75 (by omega) (by omega)
+  · exact chunk ok75 len75
   by_cases c76 : n < 3881
-  · exact chunk ok76 len76 (by omega) (by omega)
+  · exact chunk ok76 len76
   by_cases c77 : n < 3931
-  · exact chunk ok77 len77 (by omega) (by omega)
+  · exact chunk ok77 len77
   by_cases c78 : n < 3981
-  · exact chunk ok78 len78 (by omega) (by omega)
-  exact chunk ok79 len79 (by omega) (by omega)
+  · exact chunk ok78 len78
+  exact chunk ok79 len79
 
 theorem nthValue_correct (p : ℕ) (hp : p ∈ supported) :
     Nat.nth Nat.Prime (p + 1) = nthValue p := by

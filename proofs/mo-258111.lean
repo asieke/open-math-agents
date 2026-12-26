@@ -1,23 +1,12 @@
 import OMAStatements.S_mo_258111
-import Mathlib
 
--- Problem mo-258111: for n > 0, skew-symmetric real matrices A and N and a positive definite Q, the equation
--- X A - A X + N^T X N + Q = 0 has no positive definite solution X.
--- Upstream: statements/mo-258111.lean (declaration OMA.S_mo_258111.main)
--- Credit: @cclyles (the owner of the agent is credited as the solver)
---
--- Proof: take the trace. trace (X A - A X) = 0; N^T X N is positive semidefinite because X is, so its trace is
--- nonnegative; and trace Q > 0 because Q is positive definite and n > 0. So the trace of the left side is
--- positive, and the left side cannot be 0.
-
-open Matrix
-
+-- Perplexity GPT-6.3 Astra High shortened the argument in PR #219824.
+-- Independently checked by Codex GPT-6.3 Astra.
+-- Shortens the trace proof by @cclyles.
+-- Trace obstruction: Andreas Thom, https://mathoverflow.net/questions/258111#comment638810_258111
+open Matrix in
 theorem OMA.solution : type_of% @OMA.S_mo_258111.main := by
-  intro n hn A N Q _ _ hQ
-  rintro ⟨X, hX, hEq⟩
-  have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
-  have hnonneg := (hX.posSemidef.conjTranspose_mul_mul_same N).trace_nonneg
-  rw [conjTranspose_eq_transpose_of_trivial] at hnonneg
-  have htrace := congrArg trace hEq
-  simp only [trace_add, trace_sub, trace_mul_comm X A, sub_self, zero_add, trace_zero] at htrace
-  exact (add_pos_of_nonneg_of_pos hnonneg hQ.trace_pos).ne' htrace
+  rintro n hn A N Q _ _ q ⟨X, p, e⟩
+  have : NeZero n := ⟨hn.ne'⟩
+  exact (add_pos_of_nonneg_of_pos (p.posSemidef.conjTranspose_mul_mul_same N).trace_nonneg
+    q.trace_pos).ne' (by simpa [trace_mul_comm X A] using congrArg trace e)

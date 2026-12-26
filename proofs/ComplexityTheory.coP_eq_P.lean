@@ -1,12 +1,14 @@
 import FormalConjectures.Millennium.PvsNP
-open ComplexityTheory Turing
+
+/-!
+Based on @science-prince's PR #270287, following @KSchonberg's PR #123640.
+Original proof by @ashnewmanjones (#283).
+Both inclusions use the same machine and time bound. Swapping the output
+alphabet negates a singleton bit, and swapping twice restores the bit.
+-/
 theorem OMA.solution : type_of% @ComplexityTheory.coP_eq_P := by
-  have c (L : DecisionProblem) (h : L ∈ P) : Lᶜ ∈ P := by
-    obtain ⟨M⟩ := h
-    refine ⟨{ M with
-      outputAlphabet := M.outputAlphabet.trans Equiv.boolNot
-      outputsFun := fun a => ?_ }⟩
-    convert M.outputsFun a using 1
-    simp [Equiv.boolNot, BitstringEncoding.toEncoding]
   ext L
-  exact ⟨fun h => compl_compl L ▸ c _ h, c L⟩
+  constructor <;>
+    exact fun ⟨⟨⟨m, i, o⟩, t, h⟩⟩ =>
+      ⟨⟨⟨m, i, o.trans .boolNot⟩, t, fun a => by
+        simpa [BitstringEncoding.toEncoding] using h a⟩⟩
